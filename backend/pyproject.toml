@@ -36,7 +36,7 @@ asyncio_default_fixture_loop_scope = "function"
 markers = ["postgresql: requires a dedicated real PostgreSQL test database"]
 
 [tool.vercel]
-entrypoint = "src.dhaba.backend.main:app"
+entrypoint = "main:app"
 
 [tool.black]
 line-length = 100
