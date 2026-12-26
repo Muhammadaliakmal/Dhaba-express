@@ -1,0 +1,66 @@
+"""Cash payment API routes."""
+
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Query, status
+from sqlalchemy import select
+
+from dhaba.backend.api.deps import CurrentUser, CustomerUser, DbDep
+from dhaba.backend.models.order import Order
+from dhaba.backend.models.payment import Payment
+from dhaba.backend.schemas.payment import CashReconciliation, PaymentCreate, PaymentResponse, StaffPaymentResponse
+from dhaba.backend.services.payment import PaymentService
+
+router = APIRouter(prefix="/payments", tags=["payments"])
+
+
+def require_cash_permission(user):
+    if user.role != "admin" and not (user.role == "kitchen_staff" and user.can_verify_cash):
+        raise HTTPException(status_code=403, detail="Cash verification permission is required")
+
+
+@router.get("/pending", response_model=list[StaffPaymentResponse])
+async def pending_cash(db: DbDep, user: CurrentUser, offset: int = Query(0, ge=0)):
+    require_cash_permission(user)
+    result = await db.scalars(select(Payment).join(Order).where(
+        Payment.status.in_(["pending", "verified"]), ~Order.status.in_(["cancelled", "rejected"]),
+    ).order_by(Payment.created_at, Payment.id).offset(offset).limit(100))
+    return result.all()
+
+
+@router.post("", response_model=PaymentResponse, status_code=status.HTTP_201_CREATED)
+async def create_payment(payment_data: PaymentCreate, db: DbDep, customer: CustomerUser):
+    try:
+        return await PaymentService(db).create_payment(
+            order_id=payment_data.order_id, method=payment_data.method,
+            amount_cents=payment_data.amount_cents, customer_id=customer.id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/verify/{payment_id}", response_model=StaffPaymentResponse)
+async def verify_payment(payment_id: UUID, db: DbDep, user: CurrentUser, record_only: bool = False):
+    require_cash_permission(user)
+    try:
+        return await PaymentService(db).verify_payment(payment_id, verified_by=user.id, record_only=record_only)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/reconcile", response_model=StaffPaymentResponse)
+async def reconcile_cash(data: CashReconciliation, db: DbDep, user: CurrentUser):
+    require_cash_permission(user)
+    try:
+        return await PaymentService(db).reconcile_cash(data.order_id, data.amount_cents, data.received_at, user.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/order/{order_id}", response_model=PaymentResponse)
+async def get_payment_by_order(order_id: UUID, db: DbDep, user: CurrentUser):
+    if user.role not in {"customer", "admin"}:
+        raise HTTPException(status_code=403, detail="Insufficient permissions")
+    return await PaymentService(db).get_payment_by_order(
+        order_id, user.id if user.role == "customer" else None,
+    )

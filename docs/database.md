@@ -3,7 +3,9 @@
 ## 1. Overview
 This document defines the PostgreSQL database schema for Dhaba Express V1. The design preserves the core learning objectives from the original `dhaba-starter` CLI project (database management, sessions, tables, relationships) while migrating from SQLite to PostgreSQL and adding the features required for a full-stack web application.
 
-All tables use standard PostgreSQL types. Primary keys use `UUID` type for consistency across distributed systems. Timestamps use `TIMESTAMPTZ` for timezone-aware storage.
+Application entity IDs use PostgreSQL `UUID` columns. SQLAlchemy generates them before insert. Direct SQL inserts must supply an ID. The singleton tax configuration uses an integer key. Timestamps use `TIMESTAMPTZ` for timezone-aware storage.
+
+Alembic head `7e25d2714bf0` adds receipt metadata and the `ck_payments_receipt_details` consistency constraint. Validate the full upgrade, downgrade and catalog comparison in a fresh schema inside a dedicated test database. The offline SQL check is recorded separately from live validation in the [release acceptance report](release-acceptance.md).
 
 ---
 
@@ -14,9 +16,11 @@ users (1) → (many) orders
 categories (1) → (many) foods
 foods   (1) → (many) order_items
 foods   (1) → (many) recipes
-ingredients (many) → (many) recipes (via recipe_ingredients)
+ingredients (1) → (many) recipes
 orders  (1) → (one) payments
 orders  (1) → (many) order_items
+orders  (1) → (zero or one) reviews
+users   (1) → (many) notifications
 users   (1) → (many) support_tickets
 users   (1) → (many) audit_logs
 ```
@@ -30,7 +34,7 @@ Stores registered users with role-based access control.
 
 | Column | Type | Constraints | Description |
 |---|---|---|---|
-| `id` | UUID | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Unique user identifier|
+| `id` | UUID | PK, NOT NULL | Unique user identifier|
 | `username` | VARCHAR(50) | UNIQUE, NOT NULL | Login username|
 | `email` | VARCHAR(100) | UNIQUE, NOT NULL | User email address|
 | `password_hash` | VARCHAR(128) | NOT NULL | Argon2 hash|
@@ -50,7 +54,7 @@ Food categories for menu organization.
 
 | Column | Type | Constraints | Description |
 |---|---|---|---|
-| `id` | UUID | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Unique category ID|
+| `id` | UUID | PK, NOT NULL | Unique category ID|
 | `name` | VARCHAR(50) | UNIQUE, NOT NULL | Category name (e.g., "Main Course", "Beverages")|
 | `description` | TEXT | NULLable | Optional description|
 | `is_active` | BOOLEAN | NOT NULL, DEFAULT true | Whether category is visible on menu|
@@ -65,7 +69,7 @@ Menu items (dishes) available for ordering.
 
 | Column | Type | Constraints | Description |
 |---|---|---|---|
-| `id` | UUID | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Unique food ID|
+| `id` | UUID | PK, NOT NULL | Unique food ID|
 | `category_id` | UUID | FK → categories.id, NOT NULL | Menu category|
 | `name` | VARCHAR(100) | NOT NULL | Dish name|
 | `description` | TEXT | NULLable | Optional description|
@@ -89,7 +93,7 @@ Extra options that can be added to a food item (e.g., "extra cheese", "extra spi
 
 | Column | Type | Constraints | Description |
 |---|---|---|---|
-| `id` | UUID | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Unique customization ID|
+| `id` | UUID | PK, NOT NULL | Unique customization ID|
 | `food_id` | UUID | FK → foods.id, NOT NULL | Associated food item|
 | `name` | VARCHAR(50) | NOT NULL | Customization name|
 | `price_delta` | INTEGER | NOT NULL (cents) | Additional price in cents (can be negative for discounts)|
@@ -105,7 +109,7 @@ Restaurant inventory ingredients.
 
 | Column | Type | Constraints | Description |
 |---|---|---|---|
-| `id` | UUID | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Unique ingredient ID|
+| `id` | UUID | PK, NOT NULL | Unique ingredient ID|
 | `name` | VARCHAR(50) | NOT NULL | Ingredient name (e.g., "chicken", "cumin")|
 | `unit` | VARCHAR(20) | NOT NULL (e.g., "kg", "grams", "pcs")| Unit of measurement|
 | `current_stock` | INTEGER | NOT NULL, DEFAULT 0 | Current available quantity|
@@ -124,7 +128,7 @@ Ingredient requirements for each food item. Defines base quantities and adjustme
 
 | Column | Type | Constraints | Description |
 |---|---|---|---|
-| `id` | UUID | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Unique recipe ID|
+| `id` | UUID | PK, NOT NULL | Unique recipe ID|
 | `food_id` | UUID | FK → foods.id, NOT NULL | Associated food item|
 | `ingredient_id` | UUID | FK → ingredients.id, NOT NULL | Required ingredient|
 | `base_quantity` | INTEGER | NOT NULL (units in ingredient's unit) | Quantity for standard portion|
@@ -145,7 +149,7 @@ Customer orders placed through the system.
 
 | Column | Type | Constraints | Description |
 |---|---|---|---|
-| `id` | UUID | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Unique order ID|
+| `id` | UUID | PK, NOT NULL | Unique order ID|
 | `user_id` | UUID | FK → users.id, NOT NULL | Customer who placed the order|
 | `status` | VARCHAR(20) | NOT NULL, DEFAULT 'placed' | Order status (see statuses below)|
 | `total_cents` | INTEGER | NOT NULL | Order total in cents (including tax, delivery, customizations)|
@@ -153,16 +157,19 @@ Customer orders placed through the system.
 | `tax_cents` | INTEGER | NOT NULL | Calculated tax amount|
 | `delivery_fee_cents` | INTEGER | NOT NULL | Delivery fee (0 for pickup)|
 | `pickup_delivery` | VARCHAR(10) | NOT NULL, CHECK IN ('pickup', 'delivery') | Order delivery type|
-| `delivery_address` | TEXT | NULLable | Delivery address (NULL for pickup)|
-| `delivery_distance_km` | REAL | NULLable (0 if pickup) | Distance from restaurant to customer|
+| `delivery_address` | VARCHAR(500) | NULLable | Delivery address (NULL for pickup)|
+| `delivery_distance_km` | DOUBLE PRECISION | NULLable (0 if pickup) | Distance from restaurant to customer|
 | `portion_size` | VARCHAR(10) | NOT NULL, DEFAULT 'regular' | Portion size (regular, large, family, etc.)|
 | `created_at` | TIMESTAMPTZ | NOT NULL, DEFAULT `now()` | Order creation time|
 | `updated_at` | TIMESTAMPTZ | NOT NULL, DEFAULT `now()` | Last status update time|
 | `confirmed_at` | TIMESTAMPTZ | NULLable | When order was confirmed|
 | `cancelled_at` | TIMESTAMPTZ | NULLable | When order was cancelled|
+| `ingredients_restored` | BOOLEAN | NULLable | Whether the reservation was restored for this cancellation or rejection. Historical outcomes without a recorded result are null. |
+| `ingredient_reservation` | JSON | NULLable | Reserved quantities keyed by ingredient UUID, used to restore stock from the original snapshot |
+| `tax_basis_points` | INTEGER | NULLable | Tax rate applied at checkout |
 
 **Order Statuses (ENUM constraint):**
-`'placed'`, `'confirmed'`, `'waiting'`, `'preparing'`, `'ready'`, `'out_for_delivery'`, `'delivered'`, `'picked_up'`, `'cancelled'`, `'rejected'`
+`'placed'`, `'confirmed'`, `'waiting'`, `'preparing'`, `'cooked'`, `'ready'`, `'out_for_delivery'`, `'delivered'`, `'picked_up'`, `'cancelled'`, `'rejected'`
 
 **Indexes:**
 - `ix_orders_user_id` — INDEX on user_id for customer order history
@@ -181,12 +188,15 @@ Line items within an order (one order has many items).
 
 | Column | Type | Constraints | Description |
 |---|---|---|---|
-| `id` | UUID | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Unique item ID|
+| `id` | UUID | PK, NOT NULL | Unique item ID|
 | `order_id` | UUID | FK → orders.id, NOT NULL | Parent order|
 | `food_id` | UUID | FK → foods.id, NOT NULL | Menu item|
 | `quantity` | INTEGER | NOT NULL, CHECK > 0 | Number of this dish|
 | `portion_size` | VARCHAR(10) | NOT NULL, DEFAULT 'regular' | Portion size for this line item|
-| `customization_ids` | UUID[] | NULLable | Array of selected customization IDs|
+| `customization_ids` | JSON | NOT NULL | Array of selected customization UUID strings |
+| `food_name_snapshot` | VARCHAR(100) | NULLable | Item name captured when the order was placed |
+| `customization_names` | JSON | NULLable | Names captured when an order or edit was accepted |
+| `ingredients_per_unit` | JSON | NULLable | Reserved ingredient quantities per unit for this line |
 | `price_cents` | INTEGER | NOT NULL | Price of this line at purchase time|
 | `subtotal_cents` | INTEGER | NOT NULL | quantity × price_cents|
 
@@ -201,13 +211,16 @@ Payment records for orders (cash only in V1).
 
 | Column | Type | Constraints | Description |
 |---|---|---|---|
-| `id` | UUID | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Unique payment ID|
+| `id` | UUID | PK, NOT NULL | Unique payment ID|
 | `order_id` | UUID | FK → orders.id, UNIQUE, NOT NULL | Associated order|
 | `method` | VARCHAR(20) | NOT NULL, CHECK IN ('advance_deposit', 'cod', 'pickup') | Payment method|
 | `status` | VARCHAR(15) | NOT NULL, CHECK IN ('pending', 'verified', 'paid') | Payment status|
 | `amount_cents` | INTEGER | NOT NULL | Payment amount|
 | `verified_by` | UUID | FK → users.id, NULLable | Admin/staff who verified|
 | `verified_at` | TIMESTAMPTZ | NULLable | When payment was verified|
+| `receipt_recorded_by` | UUID | FK → users.id, NULLable | Authorized staff member who recorded the cash receipt |
+| `received_at` | TIMESTAMPTZ | NULLable | Actual receipt time, supplied by staff for a reconciliation |
+| `receipt_status` | VARCHAR(12) | NULLable | `recorded` or `reconciled`. Historical payments may lack this metadata. |
 | `created_at` | TIMESTAMPTZ | NOT NULL, DEFAULT `now()` | Payment record creation|
 
 **Indexes:**
@@ -216,8 +229,8 @@ Payment records for orders (cash only in V1).
 
 **Constraints:**
 - `check amount_cents > 0` — Positive payment amount
-- When `method = 'advance_deposit'`: `verified_at` must be set before order can move to 'confirmed'
-- When `method = 'cod'` or `'pickup'`: `verified_at` marks customer payment receipt
+- Advance cash must be Verified or Paid before the order moves from `waiting` to `preparing`. Checkout confirmation is independent of payment verification.
+- The recording actor, actual receipt time and receipt status must be populated together. The recorded payment must be Verified or Paid. The existing unique order ID and order row lock protect against duplicate recording.
 
 ---
 
@@ -226,7 +239,7 @@ Administratively configured delivery areas with pricing.
 
 | Column | Type | Constraints | Description |
 |---|---|---|---|
-| `id` | UUID | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Unique zone ID|
+| `id` | UUID | PK, NOT NULL | Unique zone ID|
 | `name` | VARCHAR(50) | UNIQUE, NOT NULL | Zone name (e.g., "Koramangala", "HSR Layout")|
 | `max_distance_km` | REAL | NOT NULL | Maximum delivery distance|
 | `rate_per_km` | INTEGER | NOT NULL (cents per km) | Delivery rate|
@@ -249,7 +262,7 @@ Customer support tickets.
 
 | Column | Type | Constraints | Description |
 |---|---|---|---|
-| `id` | UUID | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Unique ticket ID|
+| `id` | UUID | PK, NOT NULL | Unique ticket ID|
 | `user_id` | UUID | FK → users.id, NOT NULL | Customer who submitted|
 | `subject` | VARCHAR(100) | NOT NULL | Ticket subject/title|
 | `status` | VARCHAR(20) | NOT NULL, DEFAULT 'open' | Ticket status (open, in_progress, resolved, closed)|
@@ -270,7 +283,7 @@ Audit trail for important administrative actions.
 
 | Column | Type | Constraints | Description |
 |---|---|---|---|
-| `id` | UUID | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Unique log ID|
+| `id` | UUID | PK, NOT NULL | Unique log ID|
 | `user_id` | UUID | FK → users.id, NOT NULL | Administrator who performed action|
 | `action` | VARCHAR(50) | NOT NULL | Action performed (e.g., 'order_cancelled', 'staff_created')|
 | `target_table` | VARCHAR(50) | NOT NULL | Table affected|
@@ -283,6 +296,18 @@ Audit trail for important administrative actions.
 - `ix_audit_logs_user_table` — COMPOSITE on user_id + target_table
 
 ---
+
+### 3.13 `tax_configuration`
+
+Stores the checkout tax rate as `basis_points` between 0 and 10,000. The only permitted primary key is `id = 1`. Each confirmed order retains its own applied tax rate and amounts.
+
+### 3.14 `reviews`
+
+Stores one review per completed order with foreign keys to the order and customer. Ratings range from 1 to 5. Moderation records one of `visible`, `hidden`, or `removed`; the row remains available for administration and audit. The application checks ownership and completion before accepting a review.
+
+### 3.15 `notifications`
+
+Stores in-app inbox entries by recipient (`user_id`) and optional order reference (`order_id`). `title`, `message`, and `created_at` are required. `read_at` is nullable and updated only by the recipient. The inbox index covers `(user_id, created_at)`.
 
 ## 4. Soft Delete Pattern
 Instead of hard deletes, the following tables use `is_soft_deleted` flag:
@@ -334,5 +359,5 @@ The original `dhaba-starter` project used SQLite with these tables:
 ## 7. SQLAlchemy Model Naming Convention
 - Model class name matches table name (PascalCase → snake_case via `__tablename__`)
 - Relationships use `back_populates` for bidirectional access
-- All UUID PKs default to `gen_random_uuid()`
-- Timestamp fields: `created_at`, `updated_at` auto-managed via SQLAlchemy listeners
+- Application UUID primary keys use the SQLAlchemy model default.
+- Common timestamp columns use database defaults. SQLAlchemy updates `updated_at` on application writes where the model declares it.
