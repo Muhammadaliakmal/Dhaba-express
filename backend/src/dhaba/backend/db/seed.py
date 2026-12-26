@@ -5,6 +5,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dhaba.backend.core.database import async_session_factory
+from dhaba.backend.core.event_loop import selector_loop
 from dhaba.backend.models.user import User
 from dhaba.backend.models.category import Category
 from dhaba.backend.models.food import Food
@@ -207,31 +208,31 @@ async def init_db(session: AsyncSession) -> None:
     ing_chicken = Ingredient(
         id=uuid.uuid4(),
         name="Chicken",
-        unit="kg",
-        current_stock=50,
-        minimum_stock=5,
+        unit="g",
+        current_stock=50_000,
+        minimum_stock=5_000,
         is_active=True,
     )
     ing_rice = Ingredient(
         id=uuid.uuid4(),
         name="Rice",
-        unit="kg",
-        current_stock=100,
-        minimum_stock=10,
+        unit="g",
+        current_stock=100_000,
+        minimum_stock=10_000,
         is_active=True,
     )
     ing_flour = Ingredient(
         id=uuid.uuid4(),
         name="Flour",
-        unit="kg",
-        current_stock=30,
-        minimum_stock=5,
+        unit="g",
+        current_stock=30_000,
+        minimum_stock=5_000,
         is_active=True,
     )
     ing_tea = Ingredient(
         id=uuid.uuid4(),
         name="Tea Leaves",
-        unit="grams",
+        unit="g",
         current_stock=500,
         minimum_stock=50,
         is_active=True,
@@ -239,31 +240,34 @@ async def init_db(session: AsyncSession) -> None:
     ing_potato = Ingredient(
         id=uuid.uuid4(),
         name="Potato",
-        unit="kg",
-        current_stock=20,
-        minimum_stock=3,
+        unit="g",
+        current_stock=20_000,
+        minimum_stock=3_000,
         is_active=True,
     )
     ing_oil = Ingredient(
         id=uuid.uuid4(),
         name="Cooking Oil",
-        unit="liters",
-        current_stock=10,
-        minimum_stock=2,
+        unit="ml",
+        current_stock=10_000,
+        minimum_stock=2_000,
         is_active=True,
     )
     ing_spices = Ingredient(
         id=uuid.uuid4(),
         name="Spices Mix",
-        unit="grams",
+        unit="g",
         current_stock=200,
         minimum_stock=20,
         is_active=True,
     )
 
+    ing_milk = Ingredient(name="Milk", unit="ml", current_stock=5_000, minimum_stock=500)
+    ing_yogurt = Ingredient(name="Yogurt", unit="g", current_stock=5_000, minimum_stock=500)
+
     session.add_all([
         ing_chicken, ing_rice, ing_flour, ing_tea,
-        ing_potato, ing_oil, ing_spices,
+        ing_potato, ing_oil, ing_spices, ing_milk, ing_yogurt,
     ])
     await session.flush()
 
@@ -344,7 +348,7 @@ async def init_db(session: AsyncSession) -> None:
             adjust_per_portion=5,
             adjust_per_customization=5,
         ),
-        # Masala Chai: tea leaves (3g), milk (100ml - not in ingredients, using water)
+        # Masala Chai: tea leaves (3g), milk (100ml)
         Recipe(
             id=uuid.uuid4(),
             food_id=food_chai.id,
@@ -353,14 +357,21 @@ async def init_db(session: AsyncSession) -> None:
             adjust_per_portion=2,
             adjust_per_customization=1,
         ),
-        # Sweet Lassi: milk/yogurt
+        Recipe(
+            food_id=food_chai.id,
+            ingredient_id=ing_milk.id,
+            base_quantity=100,
+            adjust_per_portion=50,
+            adjust_per_customization=0,
+        ),
+        # Sweet Lassi: yogurt (150g)
         Recipe(
             id=uuid.uuid4(),
             food_id=food_lassi.id,
-            ingredient_id=ing_flour.id,  # placeholder - would use dairy
-            base_quantity=50,
-            adjust_per_portion=25,
-            adjust_per_customization=10,
+            ingredient_id=ing_yogurt.id,
+            base_quantity=150,
+            adjust_per_portion=75,
+            adjust_per_customization=0,
         ),
         # Vegetable Samosa: potato (0.1kg), flour (0.05kg), oil (20ml)
         Recipe(
@@ -426,4 +437,5 @@ async def run_seed():
 
 if __name__ == "__main__":
     import asyncio
-    asyncio.run(run_seed())
+    with asyncio.Runner(loop_factory=selector_loop) as runner:
+        runner.run(run_seed())

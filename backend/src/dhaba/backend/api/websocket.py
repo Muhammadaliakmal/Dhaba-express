@@ -1,9 +1,11 @@
 """Customer order status from committed database state."""
 
 import asyncio
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from sqlalchemy.exc import SQLAlchemyError
 
 from dhaba.backend.core.config import settings
 from dhaba.backend.core.database import async_session_factory
@@ -11,6 +13,7 @@ from dhaba.backend.core.security import get_token_user
 from dhaba.backend.services.order import OrderService
 
 router = APIRouter(prefix="/ws", tags=["websocket"])
+logger = logging.getLogger(__name__)
 
 
 @router.websocket("/orders/{order_id}")
@@ -34,6 +37,8 @@ async def websocket_order_tracking(websocket: WebSocket, order_id: UUID):
             return {
                 "order_id": str(order.id), "status": order.status,
                 "updated_at": order.updated_at.isoformat(),
+                "preparation_block_reason": order.preparation_block_reason if order.status == "waiting" else None,
+                "estimated_preparation_seconds": order.estimated_preparation_seconds,
             }
 
     try:
@@ -55,5 +60,8 @@ async def websocket_order_tracking(websocket: WebSocket, order_id: UUID):
             return
     except HTTPException:
         await websocket.close(code=1008)
+    except SQLAlchemyError as exc:
+        logger.warning("Tracking database unavailable: %s", type(exc).__name__)
+        await websocket.close(code=1011)
     except WebSocketDisconnect:
         return

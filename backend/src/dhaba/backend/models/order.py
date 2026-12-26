@@ -2,7 +2,8 @@
 
 import uuid
 from datetime import datetime
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, JSON, String
+from math import ceil
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, JSON, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -31,6 +32,7 @@ class Order(TimestampMixin, UUIDMixin, Base):
     portion_size: Mapped[str] = mapped_column(String(10), default="regular", nullable=False)
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ingredients_restored: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     ingredient_reservation: Mapped[dict[str, int] | None] = mapped_column(JSON, nullable=True)
     tax_basis_points: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
@@ -66,6 +68,18 @@ class Order(TimestampMixin, UUIDMixin, Base):
     @property
     def payment_status(self) -> str | None:
         return self.payment.status if self.payment else None
+
+    @property
+    def preparation_block_reason(self) -> str | None:
+        if self.payment is None:
+            return "Payment record is required"
+        if self.payment.method == "advance_deposit" and self.payment.status == "pending":
+            return "Advance cash verification is required"
+        return None
+
+    @property
+    def estimated_preparation_seconds(self) -> int:
+        return ceil(sum(line.quantity * line.food.cook_seconds for line in self.order_items))
 
     def __repr__(self) -> str:
         return f"<Order(id={self.id}, status={self.status}, total={self.total_cents})>"

@@ -1,11 +1,14 @@
 """Inventory service - ingredient management, stock deduction, low-stock alerts."""
 
 from uuid import UUID
+from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dhaba.backend.repositories.ingredient import IngredientRepository
 from dhaba.backend.repositories.recipe import RecipeRepository
-from dhaba.backend.models.ingredient import Ingredient
+from dhaba.backend.models.recipe import Recipe
+from dhaba.backend.services.inbox import low_stock_event
 
 
 class InventoryService:
@@ -22,7 +25,19 @@ class InventoryService:
 
     async def update_ingredient(self, ingredient_id: UUID, update_data: dict):
         """Update ingredient stock levels."""
-        return await self.ingredient_repo.update(ingredient_id, **update_data)
+        ingredient = await self.ingredient_repo.get_by_id(ingredient_id, lock=True)
+        if ingredient is None:
+            return None
+        if "unit" in update_data and update_data["unit"] != ingredient.unit:
+            in_recipe = await self.db.scalar(select(Recipe.id).where(Recipe.ingredient_id == ingredient.id).limit(1))
+            if ingredient.current_stock or ingredient.minimum_stock or in_recipe is not None:
+                raise HTTPException(status_code=409, detail="Clear stock, thresholds and recipe references before changing the unit")
+        previously_low = ingredient.is_active and ingredient.is_low_stock
+        for key, value in update_data.items():
+            setattr(ingredient, key, value)
+        await low_stock_event(self.db, ingredient, previously_low)
+        await self.db.flush()
+        return ingredient
 
     async def get_low_stock_alerts(self):
         """Get ingredients below minimum stock threshold."""

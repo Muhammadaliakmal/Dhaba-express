@@ -2,10 +2,10 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 
 from dhaba.backend.api.deps import CustomerUser, DbDep
-from dhaba.backend.schemas.order import OrderCreate, OrderModify, OrderResponse
+from dhaba.backend.schemas.order import OrderCancellationResponse, OrderCreate, OrderModify, OrderResponse
 from dhaba.backend.services.order import OrderService
 from dhaba.backend.services.weather import WeatherService
 
@@ -47,8 +47,9 @@ async def place_order(order_data: OrderCreate, db: DbDep, customer: CustomerUser
 
 
 @router.get("", response_model=list[OrderResponse])
-async def get_orders(db: DbDep, customer: CustomerUser, status: str | None = None):
-    return await OrderService(db).get_user_orders(customer.id, status=status)
+async def get_orders(db: DbDep, customer: CustomerUser, status: str | None = None,
+                     skip: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100)):
+    return await OrderService(db).get_user_orders(customer.id, status=status, skip=skip, limit=limit)
 
 
 @router.get("/{order_id}", response_model=OrderResponse)
@@ -66,7 +67,7 @@ async def modify_order(order_id: UUID, modify_data: OrderModify, db: DbDep, cust
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/{order_id}/cancel", response_model=OrderResponse)
+@router.post("/{order_id}/cancel", response_model=OrderCancellationResponse)
 async def cancel_order(order_id: UUID, db: DbDep, customer: CustomerUser):
     try:
         return await OrderService(db).cancel_order(order_id, customer.id)
@@ -82,6 +83,8 @@ async def track_order(order_id: UUID, db: DbDep, customer: CustomerUser):
         "order_id": str(order.id),
         "current_status": order.status,
         "last_updated": order.updated_at.isoformat(),
+        "estimated_preparation_seconds": order.estimated_preparation_seconds,
+        "preparation_block_reason": order.preparation_block_reason if order.status == "waiting" else None,
         "estimated_delivery_minutes": estimate["estimated_minutes"] if estimate else None,
         "is_live": True,
     }

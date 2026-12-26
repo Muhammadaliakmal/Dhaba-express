@@ -1,6 +1,6 @@
 # Dhaba Express V1
 
-Dhaba Express is a restaurant ordering app with customer, kitchen and administrator workflows. See the [final quality audit](docs/final-quality-audit.md) for tested capabilities and release blockers.
+Dhaba Express is a restaurant ordering app with customer, kitchen and administrator workflows. See the [release acceptance report](docs/release-acceptance.md) for current results and the [release runbook](docs/release-runbook.md) for PostgreSQL setup, backup, and browser verification.
 
 ## Backend setup
 
@@ -16,7 +16,7 @@ Set `DATABASE_URL` to the PostgreSQL SQLAlchemy URL, such as `postgresql+psycopg
 
 ```bash
 uv run alembic upgrade head
-uv run uvicorn dhaba.backend.main:app --app-dir src --ws wsproto
+uv run uvicorn dhaba.backend.main:app --app-dir src --loop dhaba.backend.core.event_loop:selector_loop --ws wsproto
 ```
 
 The API is available at `http://localhost:8000`, Swagger at `/docs`, and database readiness at `/health`. The browser app uses the API under existing aliases. Versioned routes are published under `/api/v1`. Authentication is under `/auth` and tracking sockets are under `/ws`.
@@ -38,7 +38,7 @@ The frontend defaults to `http://localhost:3000`. Administrator and kitchen sign
 
 ## Validation
 
-Run `uv run pytest -p no:cacheprovider -q` from `backend/` for isolated SQLite checks. Use a separate PostgreSQL test database for migration, advisory-lock, row-lock, and concurrency checks.
+Run `uv run pytest -p no:cacheprovider -q` from `backend/` for isolated SQLite checks. Set `DHABA_TEST_DATABASE_URL` to a dedicated PostgreSQL database ending in `_test` to run the same API suite on PostgreSQL, together with the migration and concurrency checks. Use two separate empty test databases for the backup drill. The [runbook](docs/release-runbook.md) gives exact commands.
 
 Run `npm run lint` and `npm run build` from `frontend/`. For a Windows environment that blocks Next.js child process spawning, set `DHABA_BUILD_WORKER_THREADS=1` before the build. This selects Next.js worker threads and its TypeScript API checker. If the build cannot access the roaming telemetry directory, use `NEXT_TELEMETRY_DISABLED=1` and an `APPDATA` directory writable by the build.
 
@@ -46,4 +46,4 @@ Run `npm run lint` and `npm run build` from `frontend/`. For a Windows environme
 
 The frontend target is Vercel with `frontend/` as the project root. Configure `NEXT_PUBLIC_API_URL` before the build. Run the Python backend on an ASGI host with WebSocket upgrades and HTTPS and WSS. Apply Alembic migrations before routing traffic. Use a PostgreSQL database such as Neon and check `/health` after rollout. Set the backend CORS origin allowlist to the deployed frontend URL. Keep the WebSocket query-token setting disabled for the browser application.
 
-The recovery process, release acceptance and remaining V1 requirements are tracked in the [audit report](docs/final-quality-audit.md) and [task checklist](docs/tasks.md).
+The [task checklist](docs/tasks.md) records verified work, remaining V1 requirements and environment blockers.

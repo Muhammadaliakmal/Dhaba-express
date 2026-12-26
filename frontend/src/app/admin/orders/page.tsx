@@ -44,7 +44,7 @@ export default function AdminOrdersPage() {
 
   return (
     <main className="mx-auto max-w-4xl p-5 text-zinc-900">
-      <Link href="/admin" className="text-blue-700">Back to admin</Link>
+      <nav className="flex gap-4 text-blue-700"><Link href="/admin">Back to admin</Link><Link href="/kitchen/cash">Cash desk</Link></nav>
       <h1 className="my-4 text-3xl font-bold">Manage orders</h1>
       {error && <p role="alert" className="mb-3 text-red-700">{error}</p>}
       {!orders && !error && <p role="status">Loading orders…</p>}
@@ -55,7 +55,7 @@ export default function AdminOrdersPage() {
           const next = order.status === "ready" ? (order.pickup_delivery === "delivery" ? "out_for_delivery" : "picked_up")
             : order.status === "out_for_delivery" ? "delivered" : null;
           return <li key={order.id} className="space-y-2 rounded-lg border bg-white p-4">
-            <p className="font-semibold">Order {order.id.slice(0, 8)} · {money(order.total_cents)}</p>
+            <p className="break-words font-semibold">Order {order.id} · {money(order.total_cents)}</p>
             <p className="capitalize">{order.status.replaceAll("_", " ")} · {order.pickup_delivery}</p>
             {order.delivery_address && <p className="break-words">Delivery address · {order.delivery_address}</p>}
             <p>Cash payment {order.payment_status ?? "unavailable"}</p>

@@ -1,6 +1,6 @@
 """Restaurant inventory ingredient model."""
 
-from sqlalchemy import Boolean, Integer, String
+from sqlalchemy import Boolean, CheckConstraint, Index, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from dhaba.backend.core.database import Base
@@ -17,6 +17,11 @@ class Ingredient(TimestampMixin, UUIDMixin, Base):
     current_stock: Mapped[int] = mapped_column(Integer, default=0, nullable=False, index=True)
     minimum_stock: Mapped[int] = mapped_column(Integer, default=0, nullable=False, index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("current_stock >= 0 AND minimum_stock >= 0", name="ck_ingredient_stock"),
+        Index("ix_ingredients_low_stock", "id", postgresql_where=text("is_active AND current_stock <= minimum_stock")),
+    )
 
     # Relationships
     recipes: Mapped[list["Recipe"]] = relationship(

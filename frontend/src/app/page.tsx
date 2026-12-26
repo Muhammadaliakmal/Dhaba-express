@@ -89,11 +89,13 @@ export default function HomePage() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
           <Link href="/" className="text-xl font-bold">Dhaba Express</Link>
           <div className="flex flex-wrap items-center gap-4 text-sm">
+            <Link href="/reviews">Reviews</Link>
             {user ? (
               <>
                 {user.role === "customer" && <><Link href="/orders">My orders</Link><Link href="/support">Support</Link></>}
                 {user.role === "admin" && <Link href="/admin">Admin</Link>}
                 {user.role === "kitchen_staff" && <Link href="/kitchen">Kitchen</Link>}
+                <Link href="/notifications">Inbox</Link><Link href="/profile">Profile</Link>
                 <button onClick={signOut}>Sign out</button>
               </>
             ) : <><Link href="/login">Sign in</Link><Link href="/register">Sign up</Link></>}

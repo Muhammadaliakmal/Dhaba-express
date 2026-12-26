@@ -81,12 +81,14 @@ Only the admin can create and deactivate staff accounts.
 
 ### Order confirmation
 - Orders are automatically confirmed after all validation checks pass.
+- Confirmed orders enter the waiting queue. An advance cash order waits for authorized verification before kitchen staff can start preparation.
 - Admin can reject or cancel an order.
 
 ### Order statuses
 - Confirmed
 - Waiting
 - Preparing
+- Cooked
 - Ready
 - Out for Delivery
 - Delivered
@@ -97,9 +99,12 @@ Only the admin can create and deactivate staff accounts.
 ### Kitchen rules
 - Maximum two orders can be preparing simultaneously.
 - Additional confirmed orders remain in the waiting queue.
-- FIFO: first confirmed order is processed first.
+- FIFO: the oldest confirmed order that is eligible for preparation starts first. An unverified advance cash order remains visible on hold and re-enters FIFO eligibility using its original confirmation time once verified.
 - Kitchen processing must be asynchronous.
 - Failure of one order must not stop other orders.
+- Authorized kitchen staff record preparation started, cooked, and ready. Authorized fulfillment staff record dispatch, delivery or pickup handoff. The roles configured for these actions are kitchen staff or administrators for kitchen transitions, and administrators for dispatch and handoff.
+- Use timers for estimated cooking and delivery times and reminders. Only a valid staff action can record cooking progress, dispatch, handoff, or receipt of cash.
+- Record the staff actor and transition in audit history. Customer status and in-app notifications follow committed system events and staff actions.
 
 ## 6. Inventory Management
 
@@ -133,17 +138,21 @@ V1 supports cash payments only.
 
 ### Payment verification
 - Orders are automatically confirmed before advance cash verification.
-- Payment remains Pending until cash is received.
-- Admin or authorized staff verifies cash.
-- Authorized staff marks payment Paid.
+- Advance cash remains Pending until an authorized cash operator verifies receipt. Preparation may begin when it is Verified or Paid. Cash on delivery and cash at pickup may enter preparation while Pending.
+- An administrator or kitchen staff member with cash verification permission records cash received. The operator can verify the receipt first and then mark it Paid, or perform both actions together. The first accepted receipt produces one customer notification.
 - Customer cannot mark their own payment as Paid.
 
 Payment status must be maintained separately from order status.
+
+### Cash reconciliation
+
+When cash was received earlier and is missing from the payment record, an authorized cash operator reconciles it by order reference, full payment amount and actual receipt time. Store the order's cash method, receipt amount, recording staff member, receipt timestamp and verification or reconciliation status. Preserve the staff audit trail, reject conflicting duplicates, and return the existing receipt for an identical repeated reconciliation. For a cancelled or rejected order, staff may reconcile cash received before the cancellation or rejection. Physical cash reimbursement follows the restaurant's separate reconciliation procedure.
 
 ## 8. Delivery Management
 
 - Customer selects delivery or pickup.
 - Map-based distance calculation.
+- Require a valid mapped distance to confirm a delivery fee and service radius. Offer pickup when the distance provider cannot validate the route.
 - Admin configures maximum delivery distance.
 - Orders outside the delivery limit cannot use delivery.
 - Pickup remains available.
@@ -166,7 +175,7 @@ Use a dedicated weather API rather than Tavily.
 
 ## 10. Live Order Tracking
 
-- Customers receive automatic order status updates.
+- Customers receive automatic updates from recorded system events and authorized staff actions, including changes in advance-cash eligibility.
 - No manual page refresh should be necessary.
 - WebSockets provide live status updates.
 - Updates must be persisted in the database.
@@ -198,13 +207,7 @@ Use a dedicated weather API rather than Tavily.
 
 ## 14. Notifications
 
-Support:
-- In-app notifications.
-- Email notifications.
-- WhatsApp notifications.
-- SMS notifications.
-
-Notifications should be event-driven and must not block order processing.
+V1 uses the in-app inbox for customer events and administrator broadcasts. Order and payment notifications reflect committed changes. Read and unread state belongs to the receiving account. Email, WhatsApp and SMS are outside the approved V1 notification scope.
 
 ## 15. Tax Management
 
@@ -238,6 +241,7 @@ Reports can be exported to:
 - Admin-controlled restoration.
 - Backup and restore operations must be secure.
 - Backup failure must be logged and reported.
+- Validate recovery using a dedicated empty database, archive integrity checks and restored data checks. The deployment operator verifies the daily job, failure alerts and the configured retention policy before release.
 
 ## 18. Security Requirements
 
@@ -251,6 +255,7 @@ Reports can be exported to:
 - No secrets in source code or logs.
 - Rate limiting on sensitive endpoints.
 - Audit logs for important administrative actions.
+- Set security response headers on the API and storefront. Authentication and bearer-authenticated API responses must use `Cache-Control: no-store`.
 
 ## 19. Original Python Project Concepts to Preserve
 
@@ -261,7 +266,7 @@ The original learning project includes these concepts:
 3. Registration and authentication.
 4. Menu and order management.
 5. Payment and weather services.
-6. Async kitchen processing with Semaphore and TaskGroup.
+6. Async kitchen processing with a database-backed FIFO queue, transaction locking for the shared stove limit, and staff-confirmed transitions.
 7. Sales reports and JSON output.
 
 These concepts should be demonstrated through the web architecture wherever appropriate.
@@ -278,8 +283,11 @@ V1 is not complete until:
 - Correct ingredients are deducted.
 - Cancellation restoration follows the agreed rules.
 - Kitchen never exceeds two simultaneous preparing orders.
+- Pending advance cash blocks preparation. Other cash methods remain eligible under FIFO rules.
+- Cooking, dispatch, handoff and cash receipt are staff-confirmed, audited, and reflected in customer updates.
 - FIFO is respected.
 - Cash verification works.
+- Reconciliation preserves the original receipt and staff audit history across retries.
 - Delivery calculations work.
 - Weather fallback works.
 - Live tracking works.

@@ -1,7 +1,7 @@
 """Customization option for food items."""
 
 import uuid
-from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy import ForeignKey, Integer, String, true
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -23,6 +23,7 @@ class Customization(TimestampMixin, UUIDMixin, Base):
     name: Mapped[str] = mapped_column(String(50), nullable=False)
     price_delta: Mapped[int] = mapped_column(Integer, nullable=False)  # cents
     is_required: Mapped[bool] = mapped_column(default=False, nullable=False)
+    is_active: Mapped[bool] = mapped_column(default=True, nullable=False, server_default=true())
 
     # Relationships
     food: Mapped["Food"] = relationship("Food", back_populates="customizations")

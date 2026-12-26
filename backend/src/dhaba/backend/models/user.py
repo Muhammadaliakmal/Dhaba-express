@@ -1,6 +1,6 @@
 """User model with role-based access control."""
 
-from sqlalchemy import Boolean, CheckConstraint, String
+from sqlalchemy import Boolean, CheckConstraint, String, false
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -12,6 +12,7 @@ class User(TimestampMixin, UUIDMixin, Base):
     """Registered user with role-based access control."""
 
     __tablename__ = "users"
+    can_verify_cash: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, server_default=false())
 
     username: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
     email: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
@@ -30,7 +31,7 @@ class User(TimestampMixin, UUIDMixin, Base):
         "Order", back_populates="user", cascade="all, delete-orphan"
     )
     payments: Mapped[list["Payment"]] = relationship(
-        "Payment", back_populates="verified_by_user", cascade="all, delete-orphan"
+        "Payment", foreign_keys="Payment.verified_by", back_populates="verified_by_user", cascade="all, delete-orphan"
     )
     support_tickets: Mapped[list["SupportTicket"]] = relationship(
         "SupportTicket", back_populates="user", cascade="all, delete-orphan"

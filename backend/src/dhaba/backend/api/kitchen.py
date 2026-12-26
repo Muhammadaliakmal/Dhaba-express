@@ -31,7 +31,7 @@ async def get_kitchen_status(db: DbDep, kitchen: KitchenUser):
 @router.post("/orders/{order_id}/start", response_model=KitchenOrderResponse)
 async def start_preparing(order_id: UUID, db: DbDep, kitchen: KitchenUser):
     try:
-        return await KitchenService(db).start_preparing(order_id)
+        return await KitchenService(db).start_preparing(order_id, kitchen.id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -41,6 +41,6 @@ async def update_order_status(
     order_id: UUID, status_data: OrderStatusUpdate, db: DbDep, kitchen: KitchenUser,
 ):
     try:
-        return await KitchenService(db).update_order_status(order_id, status_data.status)
+        return await KitchenService(db).update_order_status(order_id, status_data.status, kitchen.id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

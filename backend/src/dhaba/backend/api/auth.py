@@ -3,7 +3,7 @@
 from fastapi import APIRouter, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
 
-from dhaba.backend.api.deps import DbDep
+from dhaba.backend.api.deps import DbDep, CurrentUser
 from dhaba.backend.core.config import settings
 from dhaba.backend.core.rate_limit import limiter
 from dhaba.backend.core.security import create_access_token, get_token_user
@@ -17,6 +17,11 @@ from dhaba.backend.schemas.auth import (
 )
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
+
+
+@router.get("/me", response_model=UserResponse)
+async def own_profile(user: CurrentUser):
+    return user
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)

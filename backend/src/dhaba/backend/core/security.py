@@ -6,11 +6,12 @@ from typing import Any, Annotated
 
 from jose import JWTError, jwt
 from argon2 import PasswordHasher
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 
 from dhaba.backend.core.config import settings
 from dhaba.backend.core.database import DbSession
+from dhaba.backend.core.rate_limit import limit_authenticated_request
 from dhaba.backend.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -38,9 +39,9 @@ def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = 
     """Create a JWT access token."""
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + (
-        expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+        expires_delta if expires_delta is not None else timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     )
-    to_encode.update({"exp": expire, "type": "access"})
+    to_encode.update({"exp": expire, "type": "access", "iss": settings.JWT_ISSUER, "aud": settings.JWT_AUDIENCE})
     return jwt.encode(to_encode, settings.SECRET_KEY.get_secret_value(), algorithm=settings.ALGORITHM)
 
 
@@ -48,7 +49,7 @@ def create_refresh_token(data: dict[str, Any]) -> str:
     """Create a JWT refresh token with longer expiry."""
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
-    to_encode.update({"exp": expire, "type": "refresh"})
+    to_encode.update({"exp": expire, "type": "refresh", "iss": settings.JWT_ISSUER, "aud": settings.JWT_AUDIENCE})
     return jwt.encode(to_encode, settings.SECRET_KEY.get_secret_value(), algorithm=settings.ALGORITHM)
 
 
@@ -57,7 +58,8 @@ def decode_token(token: str, token_type: str = "access") -> dict[str, Any]:
     try:
         payload = jwt.decode(
             token, settings.SECRET_KEY.get_secret_value(), algorithms=[settings.ALGORITHM],
-            options={"require_exp": True, "require_sub": True},
+            issuer=settings.JWT_ISSUER, audience=settings.JWT_AUDIENCE,
+            options={"require_exp": True, "require_sub": True, "require_iss": True, "require_aud": True},
         )
         if payload.get("type") != token_type or not payload["sub"]:
             raise JWTError("Invalid token purpose or subject")
@@ -71,11 +73,14 @@ def decode_token(token: str, token_type: str = "access") -> dict[str, Any]:
 
 
 async def get_current_user(
+    request: Request,
     db: DbSession,
     token: str = Depends(oauth2_scheme),
 ) -> User:
     """Get the current authenticated user from JWT token."""
-    return await get_token_user(db, token)
+    user = await get_token_user(db, token)
+    limit_authenticated_request(request, str(user.id))
+    return user
 
 
 async def get_token_user(db: DbSession, token: str, token_type: str = "access") -> User:

@@ -1,10 +1,14 @@
 """Order repository for data access operations."""
 
 from uuid import UUID
-from sqlalchemy import select, and_, desc, func
+from sqlalchemy import select, and_, desc, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dhaba.backend.models.order import Order
+from dhaba.backend.models.payment import Payment
+
+
+_FIFO = (func.coalesce(Order.confirmed_at, Order.created_at), Order.created_at, Order.id)
 
 
 class OrderRepository:
@@ -26,7 +30,7 @@ class OrderRepository:
         query = select(Order).where(Order.user_id == user_id)
         if status:
             query = query.where(Order.status == status)
-        query = query.order_by(desc(Order.created_at)).offset(skip).limit(limit)
+        query = query.order_by(desc(Order.created_at), Order.id).offset(skip).limit(limit)
         result = await self.db.execute(query)
         return list(result.scalars().all())
 
@@ -45,7 +49,7 @@ class OrderRepository:
             conditions.append(Order.user_id == user_id)
         if conditions:
             query = query.where(and_(*conditions))
-        query = query.order_by(desc(Order.created_at)).offset(skip).limit(limit)
+        query = query.order_by(desc(Order.created_at), Order.id).offset(skip).limit(limit)
         result = await self.db.execute(query)
         return list(result.scalars().all())
 
@@ -54,13 +58,20 @@ class OrderRepository:
         result = await self.db.execute(
             select(Order)
             .where(Order.status == "waiting")
-            .order_by(func.coalesce(Order.confirmed_at, Order.created_at), Order.created_at, Order.id)
+            .order_by(*_FIFO)
         )
         return list(result.scalars().all())
 
     async def get_preparing_count(self) -> int:
         """Count orders currently in preparing status."""
         return await self.db.scalar(select(func.count()).select_from(Order).where(Order.status == "preparing"))
+
+    async def first_eligible_waiting_id(self) -> UUID | None:
+        return await self.db.scalar(
+            select(Order.id).join(Payment, Payment.order_id == Order.id)
+            .where(Order.status == "waiting", or_(Payment.method != "advance_deposit", Payment.status != "pending"))
+            .order_by(*_FIFO).limit(1)
+        )
 
     async def create(self, order: Order) -> Order:
         self.db.add(order)

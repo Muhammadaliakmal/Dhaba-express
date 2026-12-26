@@ -27,6 +27,8 @@ class OrderItemResponse(BaseModel):
     quantity: int
     portion_size: str
     customization_ids: List[str]
+    food_name: str
+    customization_names: list[str] | None = None
     price_cents: int
     subtotal_cents: int
 
@@ -52,16 +54,25 @@ class OrderResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class OrderCancellationResponse(OrderResponse):
+    ingredients_restored: bool | None
+    refund_cents: Literal[0] = 0  # This endpoint does not move cash.
+
+
 class OrderModify(BaseModel):
     item_id: UUID | None = None
     quantity: Optional[int] = Field(None, ge=1, le=20)
     customization_ids: list[UUID] | None = Field(default=None, max_length=40)
+    portion_size: Literal["regular", "large", "family"] | None = None
 
 
 class KitchenOrderResponse(BaseModel):
     id: UUID
     status: str
     created_at: datetime
+    updated_at: datetime
+    preparation_block_reason: str | None
+    estimated_preparation_seconds: int
     order_items: list["KitchenItemResponse"]
 
     model_config = {"from_attributes": True}

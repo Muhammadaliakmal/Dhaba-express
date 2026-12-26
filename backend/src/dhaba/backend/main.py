@@ -29,6 +29,9 @@ from dhaba.backend.api.delivery import admin_router as admin_delivery_router, ro
 from dhaba.backend.api.weather import router as weather_router
 from dhaba.backend.api.support import router as support_router
 from dhaba.backend.api.admin import router as admin_router
+from dhaba.backend.api.backups import router as backup_router
+from dhaba.backend.api.notifications import router as notification_router
+from dhaba.backend.api.reviews import router as review_router
 from dhaba.backend.api.websocket import router as websocket_router
 
 logging.basicConfig(level=logging.INFO)
@@ -79,6 +82,12 @@ async def rate_limit_error(request: Request, _exc: RateLimitExceeded):
 async def database_conflict(request: Request, _exc: IntegrityError):
     return error_response(request, 409, "The requested change conflicts with stored data")
 
+
+@app.exception_handler(SQLAlchemyError)
+async def database_error(request: Request, exc: SQLAlchemyError):
+    logger.error("Database operation failed: %s", type(exc).__name__)
+    return error_response(request, 503, "Database operation unavailable")
+
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
@@ -88,12 +97,24 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def protect_http_responses(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    if request.url.path.startswith("/auth/") or "authorization" in request.headers:
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 # Include API routers
 app.include_router(auth_router)
 for router in (
     menu_router, orders_router, payments_router, kitchen_router, inventory_router,
     delivery_router, weather_router, support_router, admin_router, admin_menu_router,
-    admin_inventory_router, admin_delivery_router,
+    admin_inventory_router, admin_delivery_router, backup_router, notification_router, review_router,
 ):
     app.include_router(router, prefix="/api/v1")
     app.include_router(router, include_in_schema=False)

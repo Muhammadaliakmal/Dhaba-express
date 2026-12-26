@@ -15,10 +15,12 @@ The design maps the original `dhaba-starter` CLI learning objectives to web API 
 | **Token Acquisition** | `POST /auth/login` → returns access token + refresh token |
 | **Password Hashing** | Argon2 (via `argon2-cffi`); never store plain passwords |
 | **Token Lifetime** | Access token: 15 minutes; Refresh token: 7 days |
-| **Role-Based Access** | RBAC middleware checks `role` claim against required role per endpoint|
-| **Public Endpoints** | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh-token`<br>All other endpoints require valid JWT|
+| **Role-Based Access** | The endpoint checks the authenticated account's current database role and active status. |
+| **Public Endpoints** | Registration, sign-in, token refresh, public menu reads and service metadata. Protected endpoints require an access token. |
 | **Auth Header** | `Authorization: Bearer <access_token>` on all protected routes|
 | **Rate Limiting** | 10x/minute on auth endpoints; 60x/minute on other sensitive endpoints|
+
+Authentication endpoints and requests carrying an Authorization header return `Cache-Control: no-store`. API responses also set `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`.
 
 ---
 
@@ -197,7 +199,7 @@ Place a new order.
 ```json
 {
   "id": "uuid",
-  "status": "placed",
+  "status": "waiting",
   "total_cents": 45000,
   "subtotal_cents": 40000,
   "tax_cents": 5250,
@@ -211,6 +213,10 @@ Place a new order.
 - Invalid customization combinations → `400`
 - Portion size not available for this item → `400`
 - Maximum 20 quantity per item → `400`
+
+The server automatically confirms a valid order and creates a pending cash payment in the same transaction. The response may already show `waiting`. Advance cash orders wait for verification before preparation.
+
+Delivery checkout requires a validated route and distance from the configured Maps provider. An address outside the service radius returns `400`. Provider unavailability or an invalid provider result returns `503` and leaves pickup available.
 
 ---
 
@@ -273,6 +279,8 @@ Cancel an order.
 }
 ```
 
+The response includes the order summary and both cancellation fields. The stock outcome is saved with the order and returned on a repeated cancellation. For a cancellation recorded before this field was introduced, `ingredients_restored` is `null` because the previous outcome cannot be reconstructed reliably. `refund_cents` reports the amount returned by this endpoint. Cash already received requires staff reconciliation.
+
 **Errors:**
 - `400`: Cannot cancel order in final statuses (delivered, picked_up)
 - `404`: Order not found
@@ -291,6 +299,8 @@ Retrieve order tracking info for live updates.
   "order_id": "uuid",
   "current_status": "preparing",
   "last_updated": "ISO timestamp",
+  "estimated_preparation_seconds": 120,
+  "preparation_block_reason": null,
   "estimated_delivery_minutes": 35,
   "is_live": true
 }
@@ -382,12 +392,11 @@ Admin: Update order status.
 ```
 
 **Valid Status Transitions:**
-- `placed` → `confirmed` (after payment verification)
-- `confirmed` → `waiting` (kitchen queue)
-- `waiting` → `preparing` (start kitchen processing, max 2 simultaneous)
+- Checkout automatically confirms valid orders and places them in `waiting`.
+- `waiting` → `preparing` requires the first eligible FIFO order and a free stove. Advance cash must be Verified or Paid.
 - `preparing` → `cooked`
 - `cooked` → `ready`
-- `ready` → `out_for_delivery` or `picked_up`
+- `ready` → `out_for_delivery` for delivery or `picked_up` for pickup, recorded by an administrator.
 - `out_for_delivery` → `delivered`
 - Any status → `cancelled` (admin only, before delivered/picked_up)
 - Any status → `rejected` (admin only)
@@ -398,6 +407,7 @@ Admin: Update order status.
 - `400`: Invalid status transition
 - `403`: User is not admin
 - `404`: Order not found
+- `409`: Advance cash verification or a payment record is required, the order is behind another eligible order, or the stove limit has been reached.
 
 ---
 
@@ -616,13 +626,21 @@ Admin: Send notification to customer(s).
 ```json
 {
   "target_users": ["uuid", "uuid"],  // optional: specific users; null = all relevant
-  "type": "in_app",  // "in_app", "email", "whatsapp", "sms"
+  "type": "in_app",
   "title": "Order #123 delivered",
   "message": "Your order has been delivered. Thank you for ordering!"
 }
 ```
 
-**Response (202):** Notification queued for sending (event-driven, non-blocking).
+**Response (202):** In-app notifications stored with the broadcast audit entry. The response includes `recipient_count`. Unsupported delivery channels return `400`.
+
+### 6.23 Administrator backup endpoints
+
+- `GET /api/v1/admin/backups` lists archives with valid metadata and a corresponding file of the expected size. Each entry includes `id`, `created_at` and `size_bytes`.
+- `POST /api/v1/admin/backups` creates an archive from the configured PostgreSQL source. It records the administrator action and returns the archive entry with `201`.
+- `POST /api/v1/admin/backups/{backup_id}/restore` accepts `destination_database` and verifies that it matches the configured empty `_restore_test` target. Metadata, file size and SHA-256 are checked before restoration. The successful response includes the verified `record_counts`. A rejected or failed backup or restore returns `503` and records a failure audit event. Non-administrators receive `403`.
+
+Complete a live recovery drill before relying on these endpoints for release acceptance. [Recovery runbook](release-runbook.md#daily-backup-and-isolated-recovery)
 
 ---
 
@@ -631,7 +649,7 @@ Admin: Send notification to customer(s).
 ### 7.1 `GET /api/v1/kitchen/queue`
 Kitchen: View waiting orders in FIFO queue.
 
-**Response (200):** Orders with status `waiting`, ordered by `created_at` (FIFO).
+**Response (200):** Orders with status `waiting`, ordered by confirmation time with creation time and ID as tie-breakers. `preparation_block_reason` explains a payment hold. `estimated_preparation_seconds` is an estimate derived from the ordered dishes. The first row without a hold is eligible to start when a stove is free.
 
 ---
 
@@ -640,13 +658,14 @@ Kitchen: Start processing an order (transition from `waiting` → `preparing`).
 
 **Constraints:**
 - Max 2 orders can be `preparing` simultaneously (enforced by backend)
-- FIFO: first `confirmed` order processed first
+- FIFO starts the oldest confirmed order whose payment method permits preparation. Advance cash orders must be Verified or Paid.
 - If 2 orders already preparing, this request returns `409` with "Kitchen at capacity"
 
 **Response (200):** Updated order status.
 
 **Errors:**
 - `409`: Kitchen at capacity (2 orders already preparing)
+- `409`: Advance cash verification or a payment record is required, or an older eligible order is waiting.
 - `400`: Order not in `waiting` status
 
 ---
@@ -657,11 +676,11 @@ Kitchen: Update order preparation status.
 **Request Body:**
 ```json
 {
-  "status": "cooked"  // or "preparing", "ready"
+  "status": "cooked"
 }
 ```
 
-**Purpose:** Move order through preparation pipeline. The backend enforces FIFO and max 2 simultaneous preparing.
+Use `cooked` when cooking is complete, then `ready` after packing. The start endpoint alone moves `waiting` to `preparing`. Every accepted staff transition records the actor, prior status and resulting status and creates one customer notification. Cooking estimates and reminders cannot advance an order.
 
 ---
 
@@ -679,12 +698,30 @@ Kitchen: Get current kitchen status (how many orders preparing, waiting, etc.).
 
 ---
 
+### 7.5 Cash desk endpoints
+
+These endpoints require an administrator JWT or a kitchen-staff JWT with `can_verify_cash`.
+
+- `GET /api/v1/payments/pending` lists pending and verified payments on active or fulfilled orders.
+- `POST /api/v1/payments/verify/{payment_id}` verifies and records cash received now, then marks the payment Paid. Use `?record_only=true` to record receipt and leave the payment Verified. A later call finalizes a verified receipt without replacing its recording actor or receipt timestamp.
+- `POST /api/v1/payments/reconcile` verifies and records cash received earlier. Enter the actual receipt time with a UTC offset. The amount must equal the order and payment totals. A cancelled or rejected order can be reconciled only for cash received before cancellation or rejection.
+
+```json
+{
+  "order_id": "00000000-0000-4000-8000-000000000001",
+  "amount_cents": 12500,
+  "received_at": "2026-12-26T15:30:00+05:00"
+}
+```
+
+The staff response provides the order reference, amount, payment method, verification status, `receipt_recorded_by`, actual `received_at` and `receipt_status` (`recorded` or `reconciled`). It returns `403` for unauthorized users, `404` for a missing order or payment, `400` for a mismatched amount or invalid receipt time, and `409` for a conflicting receipt. An exact reconciliation replay returns the original receipt without a new history entry or notification. The audit log records receipt details and the staff actor. Payment processing leaves order status independent.
+
 ## 8. WebSocket Endpoints
 
 ### 8.1 `WS /ws/orders/{order_id}`
 Real-time order status updates for a specific order.
 
-**Connection:** Requires valid JWT in query string or cookie: `?token=<access_token>`
+**Connection:** The browser offers the `dhaba-orders` subprotocol followed by its access token. The server selects `dhaba-orders` and verifies the active account, order ownership and allowed origin. An access-token cookie is also supported. Query tokens require explicit `WS_ALLOW_QUERY_TOKEN` configuration.
 
 **Message Flow:**
 - Server sends initial status upon connection
@@ -693,7 +730,9 @@ Real-time order status updates for a specific order.
   {
     "order_id": "uuid",
     "status": "preparing",
-    "updated_at": "ISO timestamp"
+    "updated_at": "ISO timestamp",
+    "preparation_block_reason": null,
+    "estimated_preparation_seconds": 120
   }
   ```
 - Client can reconnect and receive latest status
@@ -702,6 +741,8 @@ Real-time order status updates for a specific order.
 **Error Handling:**
 - Invalid/expired token → close connection
 - Order not found → close connection
+- An unexpected client message closes the connection with code `1008`.
+- Database failure on an open WebSocket → close with code `1011`. The browser retries temporary tracking errors with backoff.
 - Disconnect/reconnect → client receives latest persisted status from DB
 
 ---
@@ -737,7 +778,7 @@ All API errors follow a consistent format:
 | Order modification after prep starts | 400 | MODIFICATION_NOT_ALLOWED |
 | Kitchen at capacity (2 preparing) | 409 | KITCHEN_FULL |
 | Invalid status transition | 400 | INVALID_TRANSITION |
-| Payment not verified | 402 | PAYMENT_REQUIRED |
+| Advance payment not verified | 409 | Payment verification required before preparation |
 | User not authorized for role | 403 | INSUFFICIENT_PERMISSIONS |
 | Order not found or not owned | 404 | ORDER_NOT_FOUND |
 | Invalid customization for item | 400 | INVALID_CUSTOMIZATION |
@@ -755,7 +796,7 @@ All API errors follow a consistent format:
 | **Registration and authentication** | `POST /auth/register`, `POST /auth/login`; JWT issuance; Argon2 password hashing; RBAC middleware|
 | **Menu and order management** | `GET /menu/categories`, `GET /menu/foods`, `POST /orders`, `GET /orders/{id}`; Full CRUD on menu items, order status transitions|
 | **Payment and weather services** | `POST /payments/verify` (cash verification workflow); `GET /weather/estimate`; `httpx2` client for external API calls|
-| **Async kitchen processing with Semaphore and TaskGroup** | `POST /kitchen/orders/{id}/start`; `asyncio.Semaphore(config.STOVES)`; `TaskGroup` for concurrent delivery_minutes + process_order; FIFO queue enforcement|
+| **Async kitchen processing** | `POST /kitchen/orders/{id}/start` uses a PostgreSQL transaction lock to enforce FIFO eligibility and the two-stove limit. Staff record physical transitions. |
 | **Sales reports and JSON output** | `GET /admin/reports?format=json`; `GET /admin/reports?format=pdf`/excel; `GET /admin/analytics`; Report generation from order data|
 
 ---
@@ -768,7 +809,7 @@ All API errors follow a consistent format:
 | `POST /auth/login` | 10 attempts/minute per IP |
 | `POST /auth/refresh-token` | 5 attempts/minute per IP |
 | `GET /api/v1/orders/{id}/track` | 60 requests/minute per user |
-| `POST /admin/orders/{id}/status` | 30 requests/minute per admin |
+| `PUT /api/v1/admin/orders/{id}/status`, cash verification or reconciliation, and backup/recovery writes | 30 combined requests/minute per authorized account by default |
 | `POST /admin/notifications/send` | 10 requests/minute per admin |
 | All other endpoints | 60 requests/minute per authenticated user |
 

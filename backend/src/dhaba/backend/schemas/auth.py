@@ -34,6 +34,7 @@ class UserResponse(BaseModel):
     email: str
     role: str
     is_active: bool
+    can_verify_cash: bool = False
 
     model_config = {"from_attributes": True}
 

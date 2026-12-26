@@ -38,5 +38,7 @@ class ReportResponse(BaseModel):
     best_selling_items: List[dict]
     ingredient_consumption: List[dict]
     payment_reports: List[dict]
+    sales_trend: List[dict]
+    inventory_status: List[dict]
     format: str = "json"
     note: str | None = None

@@ -86,8 +86,13 @@ class DeliveryService:
             route = result["rows"][0]["elements"][0]
             if route["status"] in {"NOT_FOUND", "ZERO_RESULTS"}:
                 raise HTTPException(status_code=400, detail="Delivery address is outside the service area. Pickup is available.")
-            distance_km = route["distance"]["value"] / 1000
-        except (httpx2.HTTPError, KeyError, ValueError, IndexError, TypeError):
+            if route["status"] != "OK":
+                raise ValueError("Distance provider did not validate the route")
+            distance_meters = route["distance"]["value"]
+            if type(distance_meters) is not int or distance_meters < 0:
+                raise ValueError("Distance provider returned an invalid distance")
+            distance_km = distance_meters / 1000
+        except (httpx2.HTTPError, KeyError, ValueError, IndexError, TypeError, OverflowError):
             raise HTTPException(status_code=503, detail="Delivery estimates are unavailable. Pickup is available.") from None
         quote = await self.calculate_fee(distance_km)
         if not quote["within_limit"]:

@@ -35,6 +35,11 @@ class Payment(TimestampMixin, UUIDMixin, Base):
         nullable=True,
     )
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    receipt_recorded_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True,
+    )
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    receipt_status: Mapped[str | None] = mapped_column(String(12), nullable=True)
 
     __table_args__ = (
         CheckConstraint("amount_cents > 0", name="check_positive_amount"),
@@ -45,6 +50,12 @@ class Payment(TimestampMixin, UUIDMixin, Base):
         CheckConstraint(
             "status IN ('pending', 'verified', 'paid')",
             name="check_valid_payment_status",
+        ),
+        CheckConstraint(
+            "(receipt_status IS NULL AND received_at IS NULL AND receipt_recorded_by IS NULL) OR "
+            "(receipt_status IS NOT NULL AND receipt_status IN ('recorded', 'reconciled') AND "
+            "received_at IS NOT NULL AND receipt_recorded_by IS NOT NULL AND status IN ('verified', 'paid'))",
+            name="ck_payments_receipt_details",
         ),
     )
 

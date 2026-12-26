@@ -46,7 +46,10 @@ export default function AdminDashboardPage() {
     <main className="mx-auto max-w-5xl p-5 text-zinc-900">
       <div className="flex items-center justify-between gap-3"><Link href="/" className="text-blue-700">Dhaba Express</Link><button onClick={signOut}>Sign out</button></div>
       <h1 className="my-4 text-3xl font-bold">Admin dashboard</h1>
-      <nav className="mb-5 flex gap-4 text-blue-700"><Link href="/admin/orders">Manage orders</Link><Link href="/support">Support tickets</Link></nav>
+      <nav className="mb-5 flex flex-wrap gap-4 text-blue-700">
+        <Link href="/admin/orders">Manage orders</Link><Link href="/admin/manage">Restaurant management</Link>
+        <Link href="/support">Support tickets</Link><Link href="/notifications">Inbox</Link>
+      </nav>
       {error && <p role="alert" className="mb-3 text-red-700">{error}</p>}
       {!stats && !error && <p role="status">Loading statistics…</p>}
       {stats && <>

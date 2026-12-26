@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from dhaba.backend.api.deps import DbDep, CurrentUser, AdminUser, CustomerUser
 from dhaba.backend.models.audit_log import AuditLog
+from dhaba.backend.models.notification import Notification
 from dhaba.backend.repositories.support_ticket import SupportTicketRepository
 from dhaba.backend.services.support import SupportService
 from dhaba.backend.schemas.support import SupportTicketCreate, SupportTicketResponse, AdminReply
@@ -56,4 +57,6 @@ async def admin_reply(
     if not ticket:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
     db.add(AuditLog(user_id=admin.id, action="ticket_replied", target_table="support_tickets", target_id=ticket_id))
+    db.add(Notification(user_id=ticket.user_id, title="Support ticket updated",
+                        message=f"Your ticket is {ticket.status.replace('_', ' ')}."))
     return ticket

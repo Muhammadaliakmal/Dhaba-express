@@ -16,6 +16,7 @@ class CustomizationResponse(BaseModel):
     name: str
     price_delta: int
     is_required: bool
+    is_active: bool
 
     model_config = {"from_attributes": True}
 
@@ -39,9 +40,17 @@ class FoodResponse(BaseModel):
     cook_seconds: float
     is_available: bool
     is_soft_deleted: bool
-    customizations: list[CustomizationResponse] = []
+    customizations: list[CustomizationResponse] = Field(default_factory=list, validation_alias="active_customizations")
 
     model_config = {"from_attributes": True}
+
+
+class AdminFoodResponse(FoodResponse):
+    customizations: list[CustomizationResponse] = Field(default_factory=list)
+
+
+class CustomizationUpdate(CustomizationCreate):
+    is_active: bool = True
 
 
 class CategoryCreate(BaseModel):
@@ -61,6 +70,7 @@ class CategoryResponse(BaseModel):
 
 
 class FoodUpdate(BaseModel):
+    category_id: UUID | None = None
     name: Optional[str] = Field(None, min_length=1, max_length=100)
     description: Optional[str] = Field(default=None, max_length=500)
     price: Optional[int] = Field(None, gt=0)

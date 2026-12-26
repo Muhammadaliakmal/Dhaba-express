@@ -9,6 +9,7 @@ from dhaba.backend.models.audit_log import AuditLog
 from dhaba.backend.models.ingredient import Ingredient
 from dhaba.backend.models.recipe import Recipe
 from dhaba.backend.repositories.food import FoodRepository
+from dhaba.backend.services.inbox import low_stock_event
 from dhaba.backend.schemas.inventory import (
     IngredientCreate,
     IngredientUpdate,
@@ -34,6 +35,7 @@ async def get_ingredients(db: DbDep, admin: AdminUser, low_stock_only: bool = Fa
 @admin_router.post("/ingredients", response_model=IngredientResponse, status_code=201)
 async def create_ingredient(data: IngredientCreate, db: DbDep, admin: AdminUser):
     ingredient = await InventoryService(db).ingredient_repo.create(Ingredient(**data.model_dump()))
+    await low_stock_event(db, ingredient, previously_low=False)
     db.add(AuditLog(user_id=admin.id, action="ingredient_created", target_table="ingredients", target_id=ingredient.id))
     return ingredient
 
@@ -80,8 +82,8 @@ async def update_recipes(food_id: UUID, data: RecipeSet, db: DbDep, admin: Admin
     ids = {row.ingredient_id for row in data.ingredients}
     if len(ids) != len(data.ingredients):
         raise HTTPException(status_code=400, detail="Duplicate recipe ingredient")
-    for ingredient_id in ids:
-        if not await service.ingredient_repo.get_by_id(ingredient_id):
+    for ingredient_id in sorted(ids):
+        if not await service.ingredient_repo.get_by_id(ingredient_id, lock=True):
             raise HTTPException(status_code=404, detail="Ingredient not found")
     recipes = [Recipe(food_id=food_id, **row.model_dump()) for row in data.ingredients]
     await service.recipe_repo.update_by_food(food_id, recipes)

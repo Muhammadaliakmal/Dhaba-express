@@ -21,6 +21,12 @@ report.json
 
 # Environment variables
 .env
+.env.*
+!.env.example
+.secrets/
+*.pem
+*.key
+*.pfx
 
 # Next.js
 .next/

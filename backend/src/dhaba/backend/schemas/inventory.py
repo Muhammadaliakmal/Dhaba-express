@@ -14,6 +14,8 @@ class IngredientCreate(BaseModel):
 
 
 class IngredientUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=50)
+    unit: str | None = Field(default=None, min_length=1, max_length=20)
     current_stock: Optional[int] = Field(default=None, ge=0)
     minimum_stock: Optional[int] = Field(default=None, ge=0)
     is_active: Optional[bool] = None

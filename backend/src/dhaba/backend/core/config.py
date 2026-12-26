@@ -10,13 +10,22 @@ class Settings(BaseSettings):
     """Application configuration with defaults and env variable overrides."""
 
     # Database
-    DATABASE_URL: str = "postgresql+psycopg://postgres:postgres@localhost:5432/dhaba_express"
+    DATABASE_URL: str = Field(repr=False)
+    DATABASE_MIGRATION_URL: SecretStr | None = None
+    DATABASE_POOL_SIZE: int = Field(default=5, ge=1)
+    DATABASE_MAX_OVERFLOW: int = Field(default=2, ge=0)
+    BACKUP_DIRECTORY: str | None = None
+    BACKUP_DATABASE_URL: SecretStr | None = None
+    BACKUP_RESTORE_DATABASE_URL: SecretStr | None = None
+    BACKUP_TIMEOUT_SECONDS: int = Field(default=900, ge=15, le=3600)
 
     # Security
     SECRET_KEY: SecretStr = Field(min_length=32)
     ALGORITHM: Literal["HS256"] = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
-    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    JWT_ISSUER: str = "dhaba-express"
+    JWT_AUDIENCE: str = "dhaba-web"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=15, gt=0)
+    REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, gt=0)
 
     # Kitchen
     STOVES: int = Field(default=2, ge=1, le=2)
@@ -27,6 +36,8 @@ class Settings(BaseSettings):
     # Weather API (dedicated weather service, configurable)
     WEATHER_URL: str = "https://api.open-meteo.com/v1/forecast"
     WEATHER_API_KEY: str | None = None
+    WEATHER_LATITUDE: float = Field(default=24.86, ge=-90, le=90)
+    WEATHER_LONGITUDE: float = Field(default=67.01, ge=-180, le=180)
 
     # Google Maps Platform
     GOOGLE_MAPS_API_KEY: str | None = None
@@ -59,7 +70,8 @@ class Settings(BaseSettings):
     ENABLE_WHATSAPP_NOTIFICATIONS: bool = False
     ENABLE_SMS_NOTIFICATIONS: bool = False
 
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
+    model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore",
+                    "hide_input_in_errors": True}
 
 
 settings = Settings()

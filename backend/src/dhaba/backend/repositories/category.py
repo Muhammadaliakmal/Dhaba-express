@@ -15,14 +15,15 @@ class CategoryRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_all(self, available_only: bool = True, skip: int = 0, limit: int = 100) -> list[Category]:
+    async def get_all(self, available_only: bool = True, skip: int = 0, limit: int = 100,
+                      include_inactive: bool = False) -> list[Category]:
         foods = Category.foods.and_(Food.is_soft_deleted.is_(False))
         if available_only:
             foods = foods.and_(Food.is_available.is_(True))
-        result = await self.db.execute(
-            select(Category).where(Category.is_active.is_(True)).options(selectinload(foods))
-            .order_by(Category.name).offset(skip).limit(limit)
-        )
+        query = select(Category).options(selectinload(foods)).order_by(Category.name).offset(skip).limit(limit)
+        if not include_inactive:
+            query = query.where(Category.is_active.is_(True))
+        result = await self.db.execute(query)
         return list(result.scalars().all())
 
     async def create(self, category: Category) -> Category:

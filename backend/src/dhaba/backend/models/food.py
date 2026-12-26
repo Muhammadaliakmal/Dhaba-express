@@ -1,7 +1,7 @@
 """Food item model with availability and soft delete."""
 
 import uuid
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, String
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, Integer, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -27,13 +27,20 @@ class Food(TimestampMixin, UUIDMixin, Base):
     is_available: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
     is_soft_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
-    __table_args__ = (CheckConstraint("price > 0", name="check_positive_price"),)
+    __table_args__ = (
+        CheckConstraint("price > 0", name="check_positive_price"),
+        Index("ix_foods_category_available", "category_id", "is_available"),
+    )
 
     # Relationships
     category: Mapped["Category"] = relationship("Category", back_populates="foods", lazy="joined")
     customizations: Mapped[list["Customization"]] = relationship(
         "Customization", back_populates="food", cascade="all, delete-orphan", lazy="selectin"
     )
+
+    @property
+    def active_customizations(self) -> list["Customization"]:
+        return [customization for customization in self.customizations if customization.is_active]
     order_items: Mapped[list["OrderItem"]] = relationship(
         "OrderItem", back_populates="food", cascade="all, delete-orphan"
     )

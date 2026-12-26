@@ -5,7 +5,6 @@ from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 from anyio import to_thread
 from sqlalchemy import select, func
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from dhaba.backend.core.security import hash_password
 from dhaba.backend.models.order import Order
@@ -14,7 +13,6 @@ from dhaba.backend.models.user import User
 from dhaba.backend.models.order_item import OrderItem
 from dhaba.backend.models.payment import Payment
 from dhaba.backend.models.tax_configuration import TaxConfiguration
-from dhaba.backend.repositories.user import UserRepository
 
 
 class AdminService:
@@ -114,8 +112,8 @@ class AdminService:
         await self.db.flush()
         return {"tax_percentage": basis_points / 100, "is_active": True}
 
-    async def generate_report(self, format: str = "json", date_from: date | None = None, date_to: date | None = None):
-        """Generate reports (JSON mandatory, PDF/Excel optional)."""
+    async def generate_report(self, date_from: date | None = None, date_to: date | None = None):
+        """Build the shared report dataset for JSON and downloadable formats."""
         period = []
         if date_from:
             period.append(Order.created_at >= datetime.combine(date_from, time.min, timezone.utc))
@@ -152,6 +150,16 @@ class AdminService:
             for ingredient, quantity in (reservation or {}).items():
                 consumption[ingredient] = consumption.get(ingredient, 0) + quantity
 
+        created = Order.created_at
+        if self.db.get_bind().dialect.name == "postgresql":
+            created = func.timezone("UTC", created)
+        day = func.date(created)
+        trends = await self.db.execute(
+            select(day, func.count(Order.id), func.sum(Order.total_cents))
+            .where(completed, *period).group_by(day).order_by(day)
+        )
+        inventory = await self.db.scalars(select(Ingredient).where(Ingredient.is_active).order_by(Ingredient.name))
+
         report = {
             "period_start": date_from.isoformat() if date_from else None,
             "period_end": date_to.isoformat() if date_to else None,
@@ -163,45 +171,14 @@ class AdminService:
                 {"method": method, "status": status, "count": count, "total_cents": cents}
                 for method, status, count, cents in payments
             ],
-            "format": format,
+            "sales_trend": [{"date": str(day), "orders": count, "revenue_cents": total}
+                            for day, count, total in trends],
+            "inventory_status": [
+                {"id": str(item.id), "name": item.name, "unit": item.unit,
+                 "current_stock": item.current_stock, "minimum_stock": item.minimum_stock,
+                 "is_low_stock": item.is_low_stock}
+                for item in inventory
+            ],
+            "format": "json",
         }
-
-        if format in ("pdf", "excel"):
-            # PDF/Excel generation would require additional libraries
-            # For now, return JSON with format indicator
-            report["format"] = "json"
-            report["note"] = f"{format.upper()} export requires additional libraries"
-
         return report
-
-
-class NotificationService:
-    """Notification service - in-app notifications for V1.
-
-    Email, WhatsApp, SMS are outside V1 scope.
-    Event-driven, non-blocking.
-    """
-
-    def __init__(self, db):
-        self.db = db
-
-    async def send_in_app(self, user_id: UUID, title: str, message: str):
-        """Send an in-app notification to a user."""
-        # In production, this would create a notification record
-        # For V1, we log the notification
-        import logging
-        logger = logging.getLogger(__name__)
-        logger.info(f"In-app notification for user {user_id}: {title} - {message}")
-        return {"status": "queued", "type": "in_app"}
-
-    async def send_email(self, *args, **kwargs):
-        """Email notifications - outside V1 scope."""
-        raise NotImplementedError("Email notifications outside V1 scope")
-
-    async def send_whatsapp(self, *args, **kwargs):
-        """WhatsApp notifications - outside V1 scope."""
-        raise NotImplementedError("WhatsApp notifications outside V1 scope")
-
-    async def send_sms(self, *args, **kwargs):
-        """SMS notifications - outside V1 scope."""
-        raise NotImplementedError("SMS notifications outside V1 scope")

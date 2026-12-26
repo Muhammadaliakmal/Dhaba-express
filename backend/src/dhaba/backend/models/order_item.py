@@ -27,6 +27,9 @@ class OrderItem(TimestampMixin, UUIDMixin, Base):
     )
     price_cents: Mapped[int] = mapped_column(Integer, nullable=False)
     subtotal_cents: Mapped[int] = mapped_column(Integer, nullable=False)
+    food_name_snapshot: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    customization_names: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    ingredients_per_unit: Mapped[dict[str, int] | None] = mapped_column(JSON, nullable=True)
 
     __table_args__ = (
         CheckConstraint("quantity > 0", name="check_positive_quantity"),
@@ -42,7 +45,7 @@ class OrderItem(TimestampMixin, UUIDMixin, Base):
 
     @property
     def food_name(self) -> str:
-        return self.food.name
+        return self.food_name_snapshot or self.food.name
 
     def __repr__(self) -> str:
         return f"<OrderItem(food_id={self.food_id}, quantity={self.quantity})>"
