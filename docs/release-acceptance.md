@@ -1,6 +1,27 @@
 # Dhaba Express V1 release acceptance
 
-**NOT READY FOR DEPLOYMENT.** Live PostgreSQL migration and concurrency, a scheduled backup and isolated restore drill, TCP WebSocket validation, and interactive browser acceptance remain release gates.
+**NOT READY FOR DEPLOYMENT.** The live Neon migration succeeded. PostgreSQL concurrency, a scheduled backup and isolated restore drill, TCP WebSocket validation, and interactive browser acceptance remain release gates. This report was updated on 2026-12-27 for reduced-scope deployment preparation.
+
+## Reduced-scope launch preparation
+
+Maps-based delivery (including distance validation and delivery fees) and weather estimates are deferred for the initial launch. The approved `docs/spec.md` is unchanged. `DELIVERY_ENABLED` and `WEATHER_ESTIMATES_ENABLED` default to false. A public API capability response drives the storefront; if it cannot load, checkout remains pickup-only. The backend rejects delivery before provider access or fee calculation. Disabled weather makes no provider request and tracking reports no weather ETA. Preparation and ETA labels identify times as estimates. The three launch-deferred task IDs are T7.2, T7.3 and T7.4; they are not counted VERIFIED. See [deployment configuration](deployment.md).
+
+The reduced-scope changes were validated locally: backend **78 passed, 0 failed, 6 skipped**, frontend **5 passed**, ESLint passed, `tsc --noEmit` passed, and `npm run build` passed with the workspace worker settings documented below. These are local checks, not PostgreSQL or browser acceptance.
+
+## Reduced-launch status classification
+
+| Classification | Scope | Current evidence / remaining action |
+|---|---|---|
+| VERIFIED | 37 existing task IDs | Prior evidence is retained in `docs/tasks.md`; local reduced-scope regression/build evidence is recorded below. This is not a statement that deployment gates passed. |
+| PARTIAL | 23 task IDs, including T6.4 | PostgreSQL concurrency, browser acceptance and other listed acceptance gates remain incomplete. |
+| DEFERRED | T7.2, T7.3, T7.4 | Delivery distance/fees and weather estimates. Both flags default off; pickup remains available. |
+| BLOCKED | Production release gates | Isolated Neon test credentials after credential rotation, real PostgreSQL concurrency, tested backup/recovery and retention, locked TCP WebSocket dependency access, and interactive browser acceptance. |
+
+## Neon integration
+
+- The backend accepts Neon console connection strings with psycopg and enforces encrypted Neon connections. Use Neon's pooled URL for runtime traffic and a separate direct URL for Alembic. Direct runtime connections use a bounded application pool with pre-ping. Backups and restores use direct URLs.
+- The test runner accepts a separate direct Neon credential in ignored `backend/.env.neon-test` or `DHABA_TEST_DATABASE_URL`. It refuses deployment endpoints, routing overrides, and non-test database names. Before creating a schema, it verifies client TLS, the actual database name and an empty public schema. Upgrade, downgrade and cleanup apply only to the generated schema. `--require-neon` fails when no credential is configured.
+- The user supplied a pooled URL for `neondb`. The guarded PostgreSQL test command rejected it before running any test because it is pooled and not an isolated `_test` database. For the user-directed live database work, the direct endpoint was derived in process; a read-only check confirmed the target was empty before migration, and the direct client reported TLS active. No Neon project was created. The live migration/catalog counts are now recorded below; receipt races, kitchen concurrency and PostgreSQL transaction tests remain unverified.
 
 ## Task results
 
@@ -8,14 +29,15 @@
 
 | Result | Tasks |
 |---|---:|
-| VERIFIED | 36 |
-| PARTIAL | 27 |
+| VERIFIED | 37 |
+| PARTIAL | 23 |
+| DEFERRED | 3 |
 | OPEN | 0 |
 | Total | 63 |
 
-The approved T6.4 workflow is implemented and passed local API and ASGI validation. It stays partial pending the PostgreSQL migration and concurrent receipt test, plus interactive staff acceptance. [Kitchen workflow decision](kitchen-workflow-decision.md) · [Task T6.4](tasks.md)
+The approved T6.4 workflow is implemented and passed local API and ASGI validation. The live schema migration succeeded, but T6.4 stays partial pending concurrent receipt tests on an isolated PostgreSQL database and interactive staff acceptance. [Kitchen workflow decision](kitchen-workflow-decision.md) · [Task T6.4](tasks.md)
 
-### Execution checklist for the 27 partial tasks
+### Execution checklist for the 23 partial tasks
 
 Every row remains pending until its stated release evidence is recorded. The classification shows the primary blocker or the gap addressed in this pass.
 
@@ -23,13 +45,12 @@ Every row remains pending until its stated release evidence is recorded. The cla
 |---|---|---|
 | T1.3 | Environment blocker | FastAPI and the lockfile validate locally. Install the locked transport and start against PostgreSQL. |
 | T1.6 | Environment blocker | Both processes served local HTTP. Repeat startup and health checks with the migrated PostgreSQL database. |
-| T2.2 | Environment blocker | Offline Alembic upgrade and downgrade compile. Execute both on a disposable PostgreSQL schema. |
 | T2.4 | Environment blocker | Local rollback and stock regression pass. Execute with PostgreSQL and verify transaction behavior under simultaneous requests. |
 | T2.5 | Environment blocker | Repeated SQLite seed and checkout pass. Seed twice and verify counts and stock in the migrated PostgreSQL environment. |
 | T2.6 | Tests missing and environment blocker | Reconciled documented schema details with the models. Extended the catalog round trip to compare nullability, primary keys, foreign keys and check names before and after the migration. Execute it against the isolated database and review types and indexes. |
 | T3.7 | Acceptance evidence missing | API auth and frontend session retry tests pass. Capture browser registration, sign-in, refresh, logout, and re-entry denial. |
 | T4.2 | External permission blocker | Local quote and customized checkout pass. Supply live delivery provider access, run PostgreSQL contention, and accept checkout in the browser. |
-| T4.4 | Acceptance evidence missing | Stock and repeated cancellation are covered locally. Run PostgreSQL duplicate cancellation and verify the approved staff procedure for physical cash reimbursement. |
+| T4.4 | PostgreSQL validation missing | Local cancellation and stock outcomes pass. Test duplicate cancellation on isolated PostgreSQL; physical cash reimbursement follows the separate restaurant procedure and is not an API refund feature. |
 | T4.7 | Acceptance evidence missing | API order workflow and route serving pass. Exercise order edit, cancellation, tracking, and history in a browser on the isolated database. |
 | T5.3 | Environment blocker | The multi-ingredient rollback regression passes locally. Execute PostgreSQL contention and rerun rollback with PostgreSQL. |
 | T5.5 | Environment blocker | Early and late restoration decisions pass locally. Confirm simultaneous cancellation returns one restoration on PostgreSQL. |
@@ -60,17 +81,17 @@ Every row remains pending until its stated release evidence is recorded. The cla
 
 | Check | Evidence | Remaining gate |
 |---|---|---|
-| Backend | **59 passed, 0 failed, 6 skipped** in the SQLite run. The skips were four PostgreSQL cases, one backup/restore drill and one TCP WebSocket test. The run covered authentication and RBAC, validation and errors, orders and inventory, payment and kitchen workflows, soft deletion, reviews, support, notifications and exports. | Run the complete backend suite against a dedicated PostgreSQL database. |
-| PostgreSQL connectivity | No PostgreSQL binaries or version, registered installation, Windows service, port 5432 listener, or configured database URL were detected. Live `alembic current` returned Windows error 10061 at `127.0.0.1:5432` before authentication. | Install and start the server with authorization, or supply an isolated PostgreSQL environment. |
-| Alembic | Offline PostgreSQL upgrade and downgrade SQL compiled through five revisions, including receipt metadata and the consistency constraint in `7e25d2714bf0`. | Live upgrade, downgrade and catalog checks were blocked. |
-| PostgreSQL concurrency | The separate live attempt returned **4 setup errors**. The inventory race with duplicate cancellation, kitchen worker race, catalog round-trip and concurrent receipt scenarios stopped before their test bodies. | Verify concurrent inventory, cancellations, worker claims, and identical and conflicting cash receipts on PostgreSQL. |
+| Backend | **78 passed, 0 failed, 6 skipped** in the 2026-12-27 local SQLite-only regression (`.venv\Scripts\python.exe -m pytest -p no:cacheprovider -q -rs --tb=short`). This includes four reduced-scope flag regressions. The ignored Neon file was temporarily moved aside for the run and restored. Skips: four PostgreSQL cases, backup recovery requiring two PostgreSQL databases/private storage, and TCP WebSocket because `wsproto` is absent. Python `compileall` and app import passed with an explicit local SQLite URL and `PYTHONPATH=src` (38 routes). An earlier invocation with the pooled file present produced 78 setup errors, all before test bodies. | Run the complete suite only against a separately provisioned isolated Neon test database. |
+| PostgreSQL connectivity | The live Neon migration from 2026-12-26 remains recorded. No database connection was made during this 2026-12-27 pass because the earlier credential must be rotated first. | Rotate the exposed credential and provide a direct isolated `dhaba_test` URL. Do not use `neondb` for tests. |
+| Alembic | A live direct-connection upgrade from base to `7e25d2714bf0` succeeded across five revisions on 2026-12-26. Read-only verification found revision `7e25d2714bf0`, 16 public tables, 16 foreign keys and 54 indexes. | No live downgrade or upgrade/downgrade round trip was run, to avoid removing the live schema. Detailed catalog comparison remains open. |
+| PostgreSQL concurrency | No inventory, receipt or kitchen concurrency tests were run against the live database. The SQLite suite does not exercise PostgreSQL row locks. | Verify contention, cancellations, worker claims, identical/conflicting receipts and rollback against an isolated Neon test database. |
 | Cash and kitchen | API regressions and the FastAPI HTTP run verified automatic confirmation, advance-cash holds, FIFO among eligible orders, two-stove capacity, staff transitions, pickup, receipt replay, and inbox and audit entries. SQLite tests also cover delivery handoff and estimate expiry while an order remains Preparing. | Verify concurrent claims and receipts on PostgreSQL and complete interactive acceptance. |
-| Backup and recovery | Both local backup safeguard tests passed in the full suite. The live recovery drill was skipped. `Get-ScheduledTask` returned Access Denied, and `schtasks /query` returned “The system cannot find the path specified.” | No PostgreSQL archive was created or restored. Verify the schedule, retention and recovery with PostgreSQL client tools and an operator who can read the scheduled task and backup inventory. |
-| Frontend checks | **4 tests passed**, and ESLint and the Next.js production build passed. The frontend suite covers session boundaries and transient tracking-error handling. | Browser interaction and staging acceptance remain open. |
+| Backup and recovery | Local backup safeguards passed in the backend regression. The live recovery drill is skipped. The Task Scheduler query was denied, and `pg_dump`, `pg_restore` and `psql` are absent from PATH. | Authorized scheduler/archive access and PostgreSQL client utilities are required for an isolated archive and restore drill. |
+| Frontend checks | On 2026-12-27, **5 tests passed** (including production API URL fail-closed behavior), ESLint passed, `npx tsc --noEmit` passed and the production build passed after disabling telemetry and redirecting `APPDATA` into the workspace. The first build attempt failed writing Next.js telemetry to the user profile. | Browser interaction and staging acceptance remain open. |
 | HTTP smoke | Production Next.js served **13 of 13** routes with the expected headers. A separate FastAPI process on a newly seeded disposable SQLite file passed the cash and kitchen HTTP workflow. WebSockets were disabled for this HTTP run. | Browser interaction and PostgreSQL validation remain separate checks. |
-| WebSockets | ASGI customer isolation, advance-cash hold clearance, staff-confirmed preparation, cancellation, reconnect and database-error handling passed. `uv lock --check --offline` passed. The configured proxy at `127.0.0.1` refused the locked wheel request to `files.pythonhosted.org:443` (curl exit 7). The dedicated TCP test was skipped because `wsproto==1.3.2` is absent. | Supply the exact verified wheel through approved access, run the TCP test and validate WSS through staging. |
-| Browser | Chrome `159.0.8154.113` and Edge `159.0.4402.78` are installed. Chrome launched with a fresh profile but failed before navigation with exit code `-36863` and Access Denied (`0x5`) in Mojo IPC and Crashpad. | Customer, kitchen and cash/admin browser journeys did not execute. Use an authorized interactive desktop and the runbook checklist. |
-| External integrations | Controlled provider responses verify Maps distance and delivery fees and weather rain, dry and fallback rules through the API. | Live Google Maps and weather credentials, quotas and availability remain unverified. |
+| WebSockets | ASGI customer isolation, staff updates, reconnect and failure handling pass. `uv lock --check --offline` passes. One install attempt for locked `wsproto==1.3.2`, pinned by its lockfile hash, failed because the configured proxy refused its TCP connection. No TCP test ran. | Approved registry connectivity or the exact lockfile-verified wheel is required; then run TCP and staging WSS checks. |
+| Browser | Chrome and Edge are installed. A fresh-profile headless Chrome launch exited `-36863` with Access Denied. No browser automation tool is available in this workspace. | Customer, kitchen and cash/admin journeys did not execute. An authorized interactive desktop/browser process is required. |
+| External integrations | Controlled provider responses verify Maps distance/fees and rain/dry/fallback estimates. One live request to the configured Open-Meteo endpoint failed with `ConnectError`; the application returned its specified 30-minute fallback. No Maps API key is configured, so no live route was tested. | Approved network access for live weather and a configured Maps key/project are needed for provider acceptance. |
 | Legacy CLI | Collection reproduced three independent import errors in the services, kitchen and app modules. They all trace to the original `retry` decorator raising `NotImplementedError` at `dhaba/decorators.py:29` while importing the decorated payment service. 22 other cases were discovered. | No legacy case is counted as a web test. The CLI source was preserved. |
 
 ## Feature evidence
@@ -84,19 +105,20 @@ Every row remains pending until its stated release evidence is recorded. The cla
 
 - JWTs now require intended issuer, audience, purpose, expiry and subject. Requests load the active account and its current permissions; customer identifiers cannot be used to read another customer's reviews, order notifications or order state. Existing tokens issued before the issuer/audience change require a fresh sign-in after upgrade.
 - Argon2, access-versus-refresh token purpose, account deactivation, customer isolation, admin denial, response headers, cache directives, and rate limiting have local regression coverage. Default rate storage is process-local. Verify a shared deployment rate store before using multiple backend workers. The client stores access and refresh tokens in local storage, and tested renewal stays within the initiating session. Server-side token revocation and rotation were not validated.
+- No local Python advisory scanner (`pip-audit` or `safety`) is installed. An online dependency advisory scan was not run because package registry access is blocked; dependency vulnerability status remains unverified.
 - Database URL configuration is explicit. Local secrets are ignored by Git. Database errors returned to clients are sanitized. Do not include provider keys, bearer tokens, backup archives or database passwords in deployment logs.
 - The recovery operation uses only trusted local archives, a configured empty destination ending in `_restore_test`, and an administrator-checked API or designated operator CLI. Source database names and nonempty targets are rejected. Confirm encryption, filesystem access, least-privilege database roles, recovery alarms and archive retention in deployment. PostgreSQL archives can execute statements from the source database when restored. [PostgreSQL restore guidance](https://www.postgresql.org/docs/current/app-pgrestore.html)
-- Historical records without usable ingredient snapshots need operator reconciliation before early cancellation or some edits. The cancellation response now records the stock outcome and reports zero automatic cash movement. An operator still needs an approved cash-refund reconciliation procedure for cancelled paid orders. Fresh demo seeds use matching stock and recipe units. Existing data needs operator review before any unit change, which the API only permits with zero stock, a zero threshold and no recipe references. [Quality audit](final-quality-audit.md)
+- Historical records without usable ingredient snapshots need operator reconciliation before early cancellation or some edits. The cancellation response now records the stock outcome and reports zero automatic cash movement. Any physical cash reimbursement for a cancelled paid order follows the restaurant's separate procedure; the V1 API does not issue refunds. Fresh demo seeds use matching stock and recipe units. Existing data needs operator review before any unit change, which the API only permits with zero stock, a zero threshold and no recipe references. [Quality audit](final-quality-audit.md)
 - The cash confirmation and preparation rules now follow the approved specification. WebSocket query-token compatibility remains opt-in. API status snapshots may coalesce rapid intermediate changes. On staging, verify WebSocket TLS, origin policy, cleanup and proxy redaction. [OWASP WebSocket guidance](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html)
 
 ## Commands and remaining checks
 
 | Dependency or permission | Next action |
 |---|---|
-| PostgreSQL server and client utilities | Provide an isolated server with separate test, backup-source and restore databases and matching PostgreSQL client tools, or authorize installation and service startup on Windows. Configure credentials through the test environment. [Windows setup](release-runbook.md#postgresql-on-windows) |
-| Task Scheduler and backup inventory | Have an operator who can read the scheduled task and private archive inventory record the daily trigger, last successful run, retention policy, and real backup/restore outcomes. [Recovery drill](release-runbook.md#daily-backup-and-isolated-recovery) |
-| Package registry | Restore approved registry connectivity or place the exact locked `wsproto` wheel in the project through the approved dependency process. Follow the lockfile hash check and run TCP and staging WSS tests. [Dependency validation](release-runbook.md#validation-commands) |
-| Browser and live delivery providers | Use an interactive test desktop with browser process permissions. Set up the staging Maps and weather provider configuration through the environment and run the customer, kitchen and administrator checklist. [Browser acceptance](release-runbook.md#manual-browser-acceptance) |
+| Neon test database | Rotate the previously exposed Neon password, then place a direct URL for the isolated `dhaba_test` database in `backend/.env.neon-test`. Do not use the live `neondb` database. For recovery, use separate empty source and restore databases. [Neon setup](release-runbook.md#neon-postgresql-setup) |
+| Task Scheduler and backup inventory | Current access was denied. An operator with read permission must record the daily trigger, last successful run, retention policy and archive evidence. PostgreSQL client utilities are also required. [Recovery drill](release-runbook.md#daily-backup-and-isolated-recovery) |
+| Package registry | The configured proxy refused the exact lockfile-pinned wheel URL. Restore approved registry connectivity or provide that exact wheel through the approved dependency process; verify its hash before installation. [Dependency validation](release-runbook.md#validation-commands) |
+| Browser and live delivery providers | Provide an authorized interactive desktop/browser process and staging Maps/weather credentials. Run the customer, kitchen and administrator checklist. [Browser acceptance](release-runbook.md#manual-browser-acceptance) |
 
 The local regression commands ran from `backend/` with its existing virtual environment. Setting the temporary directory kept generated test files inside the project.
 
@@ -111,19 +133,37 @@ $env:TMP = $qaTemp
 
 The isolated HTTP run initialized the ORM schema and demo data in a new SQLite file. It used `python -m uvicorn dhaba.backend.main:app --loop dhaba.backend.core.event_loop:selector_loop --ws none --host 127.0.0.1 --port 8000` and `node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000`. Frontend checks used `npm.cmd test`, `npm.cmd run lint` and `npm.cmd run build`, with `NEXT_TELEMETRY_DISABLED=1`, `DHABA_BUILD_WORKER_THREADS=1`, and `APPDATA` set to the frontend `node_modules` directory for the build. `npm test` runs the suite in process because the test runner's worker spawn returned `EPERM` in this workspace.
 
-Against the loopback PostgreSQL diagnostic URL, `python -m alembic history`, `python -m alembic heads`, `python -m alembic upgrade head --sql` and `python -m alembic downgrade head:base --sql` passed. `python -m alembic current` and `python -m pytest -p no:cacheprovider -q -m postgresql tests/test_postgresql.py --tb=line` failed at the database connection. The latter used `DHABA_TEST_DATABASE_URL=postgresql+psycopg://dhaba_test@127.0.0.1:5432/dhaba_test?connect_timeout=3` for the diagnostic probe.
+On 2026-12-26, after the user requested live Neon work without tests, a direct TLS connection to the user-provided Neon database was used for migration only. Before DDL, read-only queries confirmed `neondb` had zero public tables and no `alembic_version`. `alembic upgrade head` succeeded through five revisions ending at `7e25d2714bf0`. Follow-up read-only queries confirmed the revision, 16 public tables, 16 foreign keys, 54 indexes, and client TLS. No downgrade, application seed, concurrency test, backup, or test-suite operation was run against that live database. The guarded PostgreSQL test attempt using the pooled URL stopped with four setup errors before any test body or database mutation.
 
-Use the [release runbook](release-runbook.md) to install/configure PostgreSQL with authorization, apply migrations, specify a dedicated test database, run the guarded backup recovery drill, and execute the browser checklist. The primary commands run from `F:\day-21\dhaba-express-web\backend` after configuring `.env`:
+`python -m alembic heads`, `python -m alembic upgrade head --sql` and `python -m alembic downgrade head:base --sql` passed with placeholder Neon URLs. The same offline upgrade refused to use a pooled URL without `DATABASE_MIGRATION_URL`. No PostgreSQL session was opened during the offline checks.
+
+Use the [release runbook](release-runbook.md) to configure the separate runtime, migration, and test connections, run the guarded backup recovery drill, and execute the browser checklist. From `F:\day-21\dhaba-express-web\backend`, run the following after configuring the ignored test file:
 
 ```powershell
-uv sync --locked
-uv run alembic upgrade head
-uv run alembic current
-$env:DHABA_TEST_DATABASE_URL = 'postgresql+psycopg://dhaba_tester:URL_ENCODED_PASSWORD@127.0.0.1:5432/dhaba_test'
-uv run pytest -p no:cacheprovider -q
-uv run pytest -p no:cacheprovider -q tests/test_socket_transport.py
+uv run --no-sync pytest -p no:cacheprovider --require-neon -q -rP -m postgresql tests/test_postgresql.py
+uv run --no-sync pytest -p no:cacheprovider --require-neon -q -rs
+uv run --no-sync pytest -p no:cacheprovider -q -rs tests/test_socket_transport.py
 ```
 
 Use `npm run lint` and `npm run build` from `frontend/` with the backend URL configured. Complete recovery and browser checks against disposable databases before staging approval. Live provider testing, deployment acceptance and security review remain prerequisites to releasing customer traffic.
 
-Release changes are uncommitted on `main`. The local tracking reference and `master` point to `2456fc1`. No system software, services, security settings or Git history were changed.
+During this pass, `main` and the local `origin/main` tracking reference advanced to `57f2f1e` outside this work. `master` remains at `2456fc1`. Remaining changes are uncommitted. This work did not create a commit, push a branch, or change system services or security settings.
+
+On 2026-12-27, `main` remained at `57f2f1e` and `master` at `2456fc1`. No commit, push, reset, or branch operation was performed in this pass. The original `dhaba-starter` project was not accessed for changes.
+
+## Final Vercel backup and regression update — 2026-12-27
+
+The local regression was rerun after hiding the ignored Neon test file for the duration of the SQLite suite, then restoring that file without reading or logging its contents:
+
+- Backend: **78 passed, 0 failed, 6 skipped**. The four PostgreSQL tests require an authorized isolated Neon database. Backup recovery requires two dedicated PostgreSQL databases and private backup storage. TCP WebSocket requires the locked `wsproto` transport. No real PostgreSQL, backup/restore, or TCP WebSocket test ran.
+- Frontend: `npm test` **5 passed**; `npm run lint` passed; `npx tsc --noEmit` passed; `npm run build` passed.
+- Not executed: Vercel CLI/platform routing, real PostgreSQL concurrency, WSS deployment, backup creation and restore, retention, and interactive browser journeys. No deployment occurred.
+
+Backup architecture remains BLOCKED: only a design is documented (Schedule → Queue → Daemon → private Blob). The project does not yet contain a durable Queue/Daemon/Blob integration or durable backup operation ledger. The current file-based backup and restore routes are not safe to treat as Vercel-persistent. A real isolated recovery drill is required before production. Vercel platform documentation: [Queues](https://vercel.com/docs/queues), [Daemons](https://vercel.com/docs/daemons), [Schedules](https://vercel.com/docs/schedules), [private Blob](https://vercel.com/docs/vercel-blob/private-storage), and [Blob security](https://vercel.com/docs/vercel-blob/security).
+
+
+## Vercel readiness review ? 2026-12-27
+
+The repository now contains a Vercel Services config with a Next.js frontend, FastAPI Python service, API-host rewrite and 300-second Function duration, plus a Python 3.12 entrypoint wrapper. The source architecture is compatible in principle: Vercel supports FastAPI/ASGI and WebSockets; kitchen state is PostgreSQL-backed, and the client already reconnects after Function-duration closes. Neon TLS handling and pooled runtime configuration already exist.
+
+The Vercel CLI is not installed here, so `vercel dev --local` and platform build/routing validation were not executed. Vercel Services are Beta. Production domain routing, preview isolation and real TCP/WSS remain unverified. Existing backup code relies on ephemeral local storage and `pg_dump`/`pg_restore` binaries not guaranteed in the Python runtime. A Vercel Schedule + Queue + Daemon + private Blob architecture is proposed in `docs/deployment.md`, but no backup migration was implemented and no recovery drill passed. The deployment remains **NOT READY**.

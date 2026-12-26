@@ -1,5 +1,9 @@
 # Dhaba Express V1 — REST API Design
 
+## Reduced-scope launch configuration
+
+`GET /api/v1/config/features` is a public, unauthenticated capability response containing only `delivery_enabled` and `weather_estimates_enabled`. `/config/features` is the first-party compatibility alias. The storefront uses it to fail closed; provider features default to disabled. With delivery disabled, order quotes and checkout reject delivery before distance lookup or fee calculation, while pickup remains available. With weather disabled, the estimate endpoint returns `503` and tracking includes no delivery estimate. See [deployment configuration](deployment.md).
+
 ## 1. Overview
 This document defines the REST API endpoints for the Dhaba Express V1 full-stack web application. The API is built with **Python + FastAPI** and follows REST conventions. All endpoints use **JWT authentication** (Bearer token in `Authorization` header) except public auth endpoints.
 
@@ -25,7 +29,7 @@ Authentication endpoints and requests carrying an Authorization header return `C
 ---
 
 ## 3. API Versioning
-All API routes are versioned under `/api/v1/`. This allows future V2 features without breaking existing clients.
+Business REST routes are versioned under `/api/v1/`. Authentication remains under `/auth`, and the order WebSocket remains under `/ws`. For compatibility, the business routers also serve unversioned aliases that are omitted from OpenAPI; the current first-party frontend uses these aliases, while new external clients should use the documented `/api/v1/` paths. This allows future V2 features without breaking existing clients.
 
 **Base URL:** `https://api.dhabexpress.com/v1/`
 

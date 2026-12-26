@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     # Kitchen
     STOVES: int = Field(default=2, ge=1, le=2)
 
+    # Reduced-scope launch controls. Provider-dependent features are opt-in.
+    DELIVERY_ENABLED: bool = False
+    WEATHER_ESTIMATES_ENABLED: bool = False
+
     # Payment (pretend cash company)
     PAYMENT_TIMEOUT: int = 2  # seconds
 

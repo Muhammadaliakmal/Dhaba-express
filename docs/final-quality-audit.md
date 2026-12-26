@@ -2,6 +2,8 @@
 
 26 December 2026 · Local working-tree review
 
+**Historical snapshot — superseded.** This audit records an earlier implementation state. Later changes and current release evidence are tracked in [release-acceptance.md](release-acceptance.md), updated 27 December 2026. Do not use the findings below as current task status.
+
 **Release decision: hold.** The repaired build and SQLite tests provide evidence for core flows. The V1 release still lacks a verified PostgreSQL deployment and several required operator, customer, and recovery workflows.
 
 ## Scope and evidence

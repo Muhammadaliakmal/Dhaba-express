@@ -24,12 +24,15 @@ class WeatherService:
         self.weather_url = settings.WEATHER_URL
         self.api_key = settings.WEATHER_API_KEY
 
-    async def get_delivery_estimate(self, lat: float | None = None, lng: float | None = None) -> dict:
+    async def get_delivery_estimate(self, lat: float | None = None, lng: float | None = None) -> dict | None:
         """Get delivery time estimate based on weather.
 
         Returns 50 minutes if raining, 30 minutes otherwise.
         Falls back to 30 minutes if API fails.
         """
+        if not settings.WEATHER_ESTIMATES_ENABLED:
+            return None
+
         try:
             async with httpx2.AsyncClient() as client:
                 params = {

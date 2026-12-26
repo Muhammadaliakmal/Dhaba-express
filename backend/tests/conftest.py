@@ -38,14 +38,26 @@ os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
 for name in ("DATABASE_MIGRATION_URL", "BACKUP_DIRECTORY", "BACKUP_DATABASE_URL", "BACKUP_RESTORE_DATABASE_URL"):
     os.environ[name] = ""
 os.environ["RATE_LIMIT_STORAGE_URI"] = "memory://"
+os.environ["DELIVERY_ENABLED"] = "true"
+os.environ["WEATHER_ESTIMATES_ENABLED"] = "true"
 
 from dhaba.backend import main
 from dhaba.backend.api import websocket
 from dhaba.backend.core.database import Base, get_db
+from dhaba.backend.core.db_url import is_neon
 from dhaba.backend.core.rate_limit import limiter
 
 
 app = main.app
+
+
+def pytest_addoption(parser):
+    parser.addoption("--require-neon", action="store_true", help="Fail unless the suite uses an isolated Neon test database.")
+
+
+def pytest_sessionstart(session):
+    if session.config.getoption("--require-neon") and not os.environ.get("DHABA_TEST_DATABASE_URL"):
+        raise pytest.UsageError("Set DHABA_TEST_DATABASE_URL in backend/.env.neon-test or in the test process environment.")
 
 
 @pytest.hookimpl(optionalhook=True)
@@ -63,14 +75,17 @@ def migration_config(connection):
 
 
 @pytest.fixture
-def postgresql_url():
+def postgresql_url(pytestconfig):
     raw = os.environ.get("DHABA_TEST_DATABASE_URL")
     if not raw:
         return None
     try:
-        return isolated_database_url(raw, DEPLOYMENT_DATABASE_URLS)
+        url = isolated_database_url(raw, DEPLOYMENT_DATABASE_URLS)
     except ValueError as exc:
         pytest.fail(f"DHABA_TEST_DATABASE_URL rejected: {exc}", pytrace=False)
+    if pytestconfig.getoption("--require-neon") and not is_neon(url):
+        pytest.fail("--require-neon requires a direct Neon test database", pytrace=False)
+    return url
 
 
 @pytest.fixture(autouse=True)
@@ -103,6 +118,10 @@ async def setup_test_database(postgresql_url, monkeypatch):
     try:
         if root_engine is not None:
             async with root_engine.begin() as conn:
+                if is_neon(postgresql_url):
+                    transport = (await conn.get_raw_connection()).driver_connection.pgconn
+                    if not transport.ssl_in_use:
+                        raise ValueError("Refusing to create a test schema without an encrypted Neon connection")
                 verify_empty_test_database(postgresql_url.database, (await conn.execute(TEST_DATABASE_PREFLIGHT)).one())
                 await conn.execute(CreateSchema(schema))
             schema_created = True

@@ -91,7 +91,7 @@ function OrderTracking() {
         <p className="text-sm text-zinc-600">Updated {new Date(order.last_updated).toLocaleString()}</p>
         {order.preparation_block_reason && <p>{order.preparation_block_reason}</p>}
         {["waiting", "preparing"].includes(order.current_status) && <p>Estimated cooking time {Math.ceil(order.estimated_preparation_seconds / 60)} minutes</p>}
-        {order.estimated_delivery_minutes !== null && <p>Weather-based delivery estimate {order.estimated_delivery_minutes} minutes</p>}
+        {order.estimated_delivery_minutes !== null && <p>Estimated delivery time (weather estimate): {order.estimated_delivery_minutes} minutes</p>}
         <p role="status" className="text-sm text-zinc-600">{connected ? "Live updates connected" : "Connecting to live updates…"}</p>
       </div>}
     </main>

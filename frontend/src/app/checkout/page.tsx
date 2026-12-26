@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, messageOf, type Fulfillment, type OrderInput, type OrderTotals, type PaymentMethod } from "@/lib/api";
@@ -16,6 +16,20 @@ export default function CheckoutPage() {
   const [quote, setQuote] = useState<{ request: string; totals: OrderTotals & { customization_cents: number } } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [deliveryEnabled, setDeliveryEnabled] = useState(false);
+  const [featuresReady, setFeaturesReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api.publicFeatures().then((features) => {
+      if (active) setDeliveryEnabled(features.delivery_enabled);
+    }).catch(() => {
+      if (active) setDeliveryEnabled(false);
+    }).finally(() => {
+      if (active) setFeaturesReady(true);
+    });
+    return () => { active = false; };
+  }, []);
 
   if (user === undefined || !cart) return <p className="p-5" role="status">Loading checkout…</p>;
   if (!user || user.role !== "customer") {
@@ -64,9 +78,14 @@ export default function CheckoutPage() {
               const selected = event.target.value as Fulfillment;
               setFulfillment(selected);
               setMethod(selected === "pickup" ? "pickup" : "cod");
-            }}><option value="pickup">Pickup</option><option value="delivery">Delivery</option></select>
+            }}>
+              <option value="pickup">Pickup</option>
+              {deliveryEnabled && <option value="delivery">Delivery</option>}
+            </select>
           </label>
-          {fulfillment === "delivery" && <label className="grid gap-1">Delivery address
+          {!featuresReady && <p role="status" className="text-sm text-zinc-600">Checking available fulfillment optionsâ€¦</p>}
+          {featuresReady && !deliveryEnabled && <p className="text-sm text-amber-800">Delivery is unavailable for this launch. Pickup is available.</p>}
+          {deliveryEnabled && fulfillment === "delivery" && <label className="grid gap-1">Delivery address
             <input required maxLength={500} autoComplete="street-address" className="rounded border p-2"
               value={address} onChange={(event) => setAddress(event.target.value)} />
           </label>}

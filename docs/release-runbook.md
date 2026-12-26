@@ -1,86 +1,48 @@
 # Dhaba Express V1 release runbook
 
-## PostgreSQL on Windows
+## Neon PostgreSQL setup
 
-The workspace diagnostics found no PostgreSQL executable, Windows service, installation registry entry, or port 5432 listener. No database URL was configured. An explicit psycopg connection attempt to `127.0.0.1:5432` returned Windows error 10061 before authentication. Server version, logs and live catalog could not be inspected. An existing isolated server with matching client tools and separate test, backup-source and restore databases can satisfy these checks without a Windows service installation.
-
-1. With installation authorization, get the supported Windows installer. Choose the PostgreSQL server and command-line tools. Set a unique administrator password, select port 5432, and leave the optional Stack Builder packages disabled unless needed. [Official PostgreSQL Windows installer](https://www.postgresql.org/download/windows/)
-
-   From PowerShell, launch the downloaded installer by substituting its actual path below.
-
-   ```powershell
-   $pgInstaller = Read-Host 'Full path to the downloaded PostgreSQL Windows installer'
-   Start-Process -FilePath (Resolve-Path -LiteralPath $pgInstaller).Path -Verb RunAs -Wait
-   ```
-2. In PowerShell, check the installed service and listener. Starting a stopped service requires approval and a Windows account with permission to start it. Use the exact service name from the first command.
-
-```powershell
-Get-Service -Name 'postgresql*'
-Get-NetTCPConnection -LocalPort 5432 -State Listen
-# Replace the example with the service name returned above, if stopped.
-Start-Service -Name 'postgresql-x64-18'
-Get-NetTCPConnection -LocalPort 5432 -State Listen
-```
-
-3. Use the installed tools and let psql prompt for the password. The version directory below is an example.
-
-```powershell
-$pgBin = 'C:\Program Files\PostgreSQL\18\bin'
-& "$pgBin\postgres.exe" --version
-& "$pgBin\pg_dump.exe" --version
-& "$pgBin\pg_restore.exe" --version
-& "$pgBin\pg_isready.exe" -h 127.0.0.1 -p 5432
-& "$pgBin\psql.exe" -X -W -h 127.0.0.1 -p 5432 -U postgres -d postgres
-```
-
-4. Provision separate development, concurrency-test, and recovery-test databases. Enter passwords using psql's prompts, and use a different password for each role. The command creates no production database.
-
-```sql
-CREATE ROLE dhaba_app LOGIN;
-\password dhaba_app
-CREATE ROLE dhaba_tester LOGIN;
-\password dhaba_tester
-CREATE DATABASE dhaba_express OWNER dhaba_app;
-CREATE DATABASE dhaba_test OWNER dhaba_tester;
-CREATE DATABASE dhaba_backup_test OWNER dhaba_tester;
-CREATE DATABASE dhaba_restore_test OWNER dhaba_tester;
-SHOW server_version;
-SHOW config_file;
-SHOW hba_file;
-SHOW listen_addresses;
-SHOW log_directory;
-SHOW logging_collector;
-\q
-```
-
-Check psql's connection independently with `& "$pgBin\psql.exe" -W -h 127.0.0.1 -p 5432 -U dhaba_app -d dhaba_express -c 'select current_database(), current_user'`. If it cannot connect, inspect the service state, server log location, configured listening address, and applicable `pg_hba.conf` rule before changing configuration. A TCP error happens before PostgreSQL evaluates the database or credentials.
-
-5. From `backend/`, copy `.env.example` to `.env` and fill in `DATABASE_URL=postgresql+psycopg://dhaba_app:URL_ENCODED_PASSWORD@127.0.0.1:5432/dhaba_express` and a freshly generated `SECRET_KEY`. Keep credentials out of source control and screenshots. Use hosted-provider TLS settings when applicable. Then run:
+1. In the Neon Console, select the intended organization and create or select the Dhaba Express project. Choose the deployment region and select the intended branch. Under **Postgres database → Databases → Add database**, create `dhaba_express` with the migration role as owner. Create or select that role under **Roles** first. Provision the runtime role with read/write access to the app database and schema using Neon's least-privilege procedure. Console-created roles normally inherit `neon_superuser`, so use a restricted runtime role. [Create a Neon project](https://neon.com/faqs/create-new-neon-project) · [Manage databases](https://neon.com/docs/manage/databases#create-a-database) · [Least-privilege roles](https://neon.com/docs/manage/roles#create-a-least-privilege-role)
+2. Use **Connect** and select the intended branch, compute, database, and role. Copy a **pooled** URL for the runtime role. Turn **Connection pooling** off and copy a **direct** URL for the migration role. Set the pooled URL as `DATABASE_URL` in the backend secret store and the direct URL as `DATABASE_MIGRATION_URL` in the release environment. Keep the migration credential out of the runtime service when migrations run in a separate job. [Connect from an application](https://neon.com/docs/connect/connect-from-any-app) · [Neon connection pooling](https://neon.com/docs/connect/connection-pooling)
+3. For development, copy `backend/.env.example` to the ignored `backend/.env`. Add the corresponding connection URLs and a freshly generated `SECRET_KEY`. Both the console's `postgresql://` URL and `postgresql+psycopg://` are supported. Keep the console's TLS query parameters and URL-encoded credentials intact. The application defaults Neon URLs to `sslmode=require&channel_binding=require` and rejects weaker SSL modes. Preserve `sslmode=verify-full` and the configured trust store if your deployment uses certificate verification. [Connect to Neon securely](https://neon.com/docs/connect/connect-securely)
+4. From `backend/`, install the locked dependencies and apply migrations using the direct connection. Verify the revision and check backend readiness before routing traffic. Use a known-good backup before upgrading a database with existing data. The migration adding nonnegative stock checks deliberately fails on invalid legacy stock.
 
 ```powershell
 Set-Location 'F:\day-21\dhaba-express-web\backend'
 uv sync --locked
+$env:PYTHONPATH = 'src'
 uv run alembic upgrade head
 uv run alembic current
 uv run alembic heads
 uv run uvicorn dhaba.backend.main:app --app-dir src --loop dhaba.backend.core.event_loop:selector_loop --ws wsproto
 ```
 
-The custom loop selects Windows-compatible asyncio behavior for psycopg. Before upgrading an existing database, verify a known-good backup and inspect for invalid legacy stock values. The migration adding nonnegative stock checks intentionally fails on invalid existing rows. Resolve discrepancies with the inventory owner from real stock records. [psycopg asynchronous connections](https://www.psycopg.org/psycopg3/docs/advanced/async.html)
+When using Neon pooling, the application releases client connections after each session and uses Neon's pool. A direct runtime URL instead uses a bounded SQLAlchemy pool with connection pre-ping. Alembic, test schemas, dumps and restores use direct connections. No local PostgreSQL server is needed.
+
+### Provision the isolated Neon test database
+
+Rotate the previously exposed Neon password before using any Neon URL again. Do not copy a password into chat, documentation, or `.env.example`. The old pooled connection to `neondb` is not a test target.
+
+1. In the Neon Console, create or use a **separate test project** and select its test branch. Under **Postgres database → Roles**, create or select a role in this project. In **Databases → Add database**, create an empty database named `dhaba_test` with that role as owner. Keep the test role and compute endpoint separate from production. [Test database creation](https://neon.com/docs/manage/databases#create-a-database)
+2. In that project's **Connect** dialog, select `dhaba_test` and its test role with **Connection pooling** off. Without posting or logging the URL, put it in the ignored `backend/.env.neon-test` file. A test-process environment variable with the same name takes precedence.
+
+```dotenv
+DHABA_TEST_DATABASE_URL=postgresql://TEST_ROLE:URL_ENCODED_PASSWORD@NEON_TEST_DIRECT_HOST:5432/dhaba_test?sslmode=require&channel_binding=require
+```
+
+3. Run the validation commands below. Leave the test URL out of the backend's application `.env` and production settings. The test runner rejects a pooled endpoint, a configured application endpoint, a non-test database name, routing and schema overrides, and a nonempty public schema. It verifies the actual database name and client TLS before creating a random test schema. It drops only the schema created for the test.
 
 ## Validation commands
 
-Run tests from `backend/`. Leave `DHABA_TEST_DATABASE_URL` unset for SQLite. With a URL, the suite creates uniquely named schemas inside the dedicated `*_test` database, migrates each schema and removes only the schema created for that case.
+From `backend/`, once the direct test URL is available and the virtual environment has the database and pytest dependencies:
 
 ```powershell
-uv run pytest -p no:cacheprovider -q
-$env:DHABA_TEST_DATABASE_URL = 'postgresql+psycopg://dhaba_tester:URL_ENCODED_PASSWORD@127.0.0.1:5432/dhaba_test'
-uv run pytest -p no:cacheprovider -q
-uv run pytest -p no:cacheprovider -q -m postgresql tests/test_postgresql.py
-uv run pytest -p no:cacheprovider -q tests/test_socket_transport.py
+uv run --no-sync pytest -p no:cacheprovider --require-neon -q -rP -m postgresql tests/test_postgresql.py
+uv run --no-sync pytest -p no:cacheprovider --require-neon -q -rs
+uv run --no-sync pytest -p no:cacheprovider -q -rs tests/test_socket_transport.py
 ```
 
-Confirm the PostgreSQL run passes the race tests and catalog check. The catalog test downgrades to base and upgrades again only within its empty, disposable test schema. It compares columns and foreign keys and checks selected release-critical indexes and constraints. The WebSocket test boots real Uvicorn on loopback and makes real WebSocket exchanges using the locked wsproto dependency. The ASGI-only test is a separate layer.
+Use `uv sync --locked` first when setting up a new environment. The existing Windows environment can run the PostgreSQL suite directly with `.venv/Scripts/python.exe -m pytest` and the same arguments while the package registry remains blocked. `--require-neon` fails if the credential is missing or the target is not Neon. The PostgreSQL suite upgrades a clean throwaway schema, downgrades it to base, upgrades again and checks the catalog. Its output includes the server version. It also tests inventory contention, duplicate cancellation, concurrent kitchen claims, and identical and conflicting cash receipts. The full suite with the same connection adds rollback and workflow checks. Leave the test credential unconfigured for a local SQLite regression run. Record those results separately. The TCP WebSocket test runs real Uvicorn with the locked wsproto transport.
 
 If dependency download is blocked in the workspace, run `uv sync --locked` on an approved network that can reach the package registry. If the approved dependency process supplies the exact locked wheel offline, verify its SHA-256 against the `wsproto` wheel entry in `backend/uv.lock` with `Get-FileHash -Algorithm SHA256`. Then install it into the existing backend environment with `uv pip install --python .venv/Scripts/python.exe --no-deps --offline 'C:\path\to\wsproto-1.3.2-py3-none-any.whl'` and run `.venv/Scripts/python.exe -m pytest -p no:cacheprovider -q -rs tests/test_socket_transport.py`. This offline command assumes the rest of the environment already matches the lockfile.
 
@@ -94,6 +56,8 @@ npm.cmd run build
 ```
 
 ## Daily backup and isolated recovery
+
+> **Vercel deployment blocker:** The local-directory `pg_dump` procedures below describe the existing host-based implementation; they are not valid as durable Vercel Function storage. Do not treat them as configured for Vercel. The recommended Vercel-only design is Schedule → durable Queue → Daemon worker → private Blob, using pinned PostgreSQL utilities. No part of that path is implemented or drilled. See [deployment configuration](deployment.md); keep release blocked until an isolated restore and retention drill pass.
 
 Provision an owner-only backup directory on encrypted storage. Use a service account with read access to the source database and private write access to storage. Configure `BACKUP_DIRECTORY` as an absolute path and optionally `BACKUP_DATABASE_URL` for the backup account. Use an authenticated administrator to create a manual backup in the app, or schedule the CLI daily. PostgreSQL utilities must be on that account's PATH and compatible with the source server. The service uses a shared read-only snapshot for counts and `pg_dump`, validates archive readability with `pg_restore --list`, and writes a SHA-256 manifest alongside the archive. A scheduled failure exits with a nonzero code and logs an error without printing credentials. [PostgreSQL dump documentation](https://www.postgresql.org/docs/current/app-pgdump.html)
 
@@ -121,8 +85,8 @@ uv run python -m dhaba.backend.db.backup restore 'BACKUP_UUID' --confirm-databas
 Replace `BACKUP_UUID` with the ID printed by the backup command. Run the restore subcommand only under the designated recovery account.
 
 ```powershell
-$env:DHABA_BACKUP_TEST_SOURCE_URL = 'postgresql+psycopg://dhaba_tester:URL_ENCODED_PASSWORD@127.0.0.1:5432/dhaba_backup_test'
-$env:DHABA_BACKUP_TEST_RESTORE_URL = 'postgresql+psycopg://dhaba_tester:URL_ENCODED_PASSWORD@127.0.0.1:5432/dhaba_restore_test'
+$env:DHABA_BACKUP_TEST_SOURCE_URL = 'postgresql://TEST_ROLE:URL_ENCODED_PASSWORD@NEON_TEST_DIRECT_HOST:5432/dhaba_backup_test?sslmode=require&channel_binding=require'
+$env:DHABA_BACKUP_TEST_RESTORE_URL = 'postgresql://TEST_ROLE:URL_ENCODED_PASSWORD@NEON_TEST_DIRECT_HOST:5432/dhaba_restore_test?sslmode=require&channel_binding=require'
 $env:DHABA_BACKUP_TEST_DIRECTORY = 'F:\dhaba-backups-test'
 uv run pytest -p no:cacheprovider -q tests/test_backup_recovery.py
 ```
@@ -130,14 +94,17 @@ uv run pytest -p no:cacheprovider -q tests/test_backup_recovery.py
 With an operator-managed trusted archive, PostgreSQL tools can inspect it directly without connecting to the source. For direct recovery use the application's guarded restore. Avoid uploading arbitrary archive files for restore.
 
 ```powershell
+$pgBin = Split-Path (Get-Command pg_restore.exe -ErrorAction Stop).Source
 & "$pgBin\pg_restore.exe" --list 'F:\dhaba-backups\BACKUP_ID.dump'
 Get-FileHash -Algorithm SHA256 'F:\dhaba-backups\BACKUP_ID.dump'
-& "$pgBin\psql.exe" -X -W -h 127.0.0.1 -p 5432 -U dhaba_tester -d dhaba_restore_test
+$env:PGSSLMODE = 'require'
+$env:PGCHANNELBINDING = 'require'
+& "$pgBin\psql.exe" -X -W -h NEON_TEST_DIRECT_HOST -p 5432 -U TEST_ROLE -d dhaba_restore_test
 ```
 
 ## Manual browser acceptance
 
-Run this checklist from an interactive Windows desktop with ordinary browser permissions. Headless Edge and Chrome both failed during Mojo IPC and Crashpad startup in the audit workspace, even with isolated temporary profiles. Use a development database, provider configuration for test delivery addresses, and separate browser profiles for the customer, second customer, kitchen and admin.
+Run this checklist from an interactive Windows desktop with ordinary browser permissions. Headless Edge and Chrome both failed during Mojo IPC and Crashpad startup in the audit workspace, even with isolated temporary profiles. Use an isolated Neon development database separate from the empty automated test database, provider configuration for test delivery addresses, and separate browser profiles for the customer, second customer, kitchen and admin.
 
 In a backend PowerShell terminal, configure the development `.env`, run `uv sync --locked`, apply `uv run alembic upgrade head`, and set the four demo passwords as described in the [README](../README.md). Then start the API on loopback.
 
@@ -155,3 +122,16 @@ In a frontend PowerShell terminal, point `NEXT_PUBLIC_API_URL` at `http://127.0.
 4. Live tracking: open a customer's order tracking page and use the browser's Network → WS view to confirm HTTP 101, incoming status updates during staff actions, and WSS in staging. Disconnect through the browser's network controls, change order status from the staff session, then reconnect. Compare the status shown with the tracking API. Record outcomes without WebSocket authorization headers or cookies. [OWASP WebSocket security guidance](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html)
 
 Record usernames or anonymous IDs used, browser and viewport, database revision, timestamps and outcomes. Rotate any demo credentials. A route HTTP 200, a successful production build or a passing ASGI test cannot complete this browser checklist.
+
+
+## Reduced-scope Vercel launch configuration
+
+Use [deployment configuration](deployment.md) for the launch checklist. Set `DELIVERY_ENABLED=false` and `WEATHER_ESTIMATES_ENABLED=false`; pickup remains operational and no delivery fee is computed. Vercel Services config routes the `api` hostname to FastAPI and other hosts to Next.js in one project. Set public `NEXT_PUBLIC_API_URL` to the API Service HTTPS hostname before build. The Vercel API Function must support WSS; set `CORS_ORIGINS` to exact production frontend origins. Rotate the exposed Neon credential before production use.
+
+The Vercel Services configuration uses `api.dhaba.example.com` as an example API host; replace it with the actual project domain before deployment. The backend service uses Python 3.12 and `main:app`. Use `vercel dev --local` to check the two services after the Vercel CLI is installed and linked. The reduced scope does not waive PostgreSQL concurrency, backup/restore, TCP WebSocket or interactive acceptance gates. Do not route real customer traffic until the [release acceptance report](release-acceptance.md) records those results.
+
+### Vercel backup design correction — 2026-12-27
+
+Do not implement scheduled backup as a long-running synchronous Function. Use a scheduled durable Queue job and a Vercel Daemon worker with explicitly pinned PostgreSQL utilities, private Vercel Blob storage and durable operation state. Admin actions enqueue jobs after server-side authorization. Make retries idempotent; persist status and audit records; only acknowledge after verification. Restore only to a separately identified empty `_restore_test` database. Delete old artifacts only after a newer archive has been read back and verified. Blob encryption at rest is not proof of client-side encrypted archives; the encryption requirement and key flow need explicit implementation evidence. The duration of the retention period also needs an approved value. Current local-filesystem backup handlers remain unsuitable for Vercel and no scheduled backup, Blob storage, queue, daemon, restore or retention operation has been executed there.
+
+Platform references: [Vercel Queues](https://vercel.com/docs/queues), [Vercel Daemons](https://vercel.com/docs/daemons), [Vercel Schedules](https://vercel.com/docs/schedules), [Private Blob](https://vercel.com/docs/vercel-blob/private-storage), [Blob security](https://vercel.com/docs/vercel-blob/security).

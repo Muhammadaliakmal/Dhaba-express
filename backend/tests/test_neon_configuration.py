@@ -54,6 +54,7 @@ async def test_neon_pooled_and_direct_connections_use_one_pool(monkeypatch):
         with pytest.raises(BackupError, match="direct Neon"):
             _connection_info(POOLED)
         assert _connection_info(DIRECT)["sslmode"] in {"require", "verify-ca", "verify-full"}
+        assert _connection_info(f"{DIRECT}?connect_timeout=15")["connect_timeout"] == "15"
     finally:
         await pooled.dispose()
         await direct.dispose()

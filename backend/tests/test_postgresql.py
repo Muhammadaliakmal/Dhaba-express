@@ -7,6 +7,7 @@ from uuid import UUID
 
 import pytest
 from alembic import command
+from alembic.script import ScriptDirectory
 from sqlalchemy import CheckConstraint, func, inspect, select
 
 from dhaba.backend.core.database import Base
@@ -86,12 +87,17 @@ async def test_migration_catalog_and_empty_schema_round_trip(setup_test_database
         assert "ck_payments_receipt_details" in {check["name"] for check in inspector.get_check_constraints("payments")}
 
     def check_catalog(connection):
-        check_tables(connection)
+        version = connection.exec_driver_sql("SHOW server_version").scalar_one()
+        print(f"PostgreSQL server version: {version}")
         config = migration_config(connection)
+        head = ScriptDirectory.from_config(config).get_current_head()
+        check_tables(connection)
+        assert connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one() == head
         command.downgrade(config, "base")
         assert set(inspect(connection).get_table_names()) <= {"alembic_version"}
         command.upgrade(config, "head")
         check_tables(connection)
+        assert connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one() == head
 
     async with setup_test_database.begin() as db:
         connection = await db.connection()
