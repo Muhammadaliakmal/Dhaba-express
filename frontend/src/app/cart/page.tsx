@@ -11,7 +11,7 @@ export default function CartPage() {
       <Link href="/" className="text-blue-700">Back to menu</Link>
       <h1 className="my-4 text-3xl font-bold">Your cart</h1>
       {!cart && <p role="status">Loading cart…</p>}
-      {cart?.length === 0 && <p>Your cart is empty.</p>}
+      {cart?.length === 0 && <div className="empty-state"><h2 className="font-semibold">Your cart is waiting for something good.</h2><p>Browse the menu and add a dish to get started.</p><Link href="/">Browse the menu</Link></div>}
       {!!cart?.length && (
         <>
           <ul className="divide-y rounded-lg border border-zinc-200 bg-white px-4">
