@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pdb
+.env
+.venv/
+venv/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Lockfiles / build artifacts
+uv.lock
+poetry.lock
+Pipfile.lock
+tsconfig.tsbuildinfo
+.next/
+dist/
+build/
+
+# OS
+.DS_Store
+Thumbs.db
