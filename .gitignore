@@ -35,8 +35,11 @@ pnpm-lockfile
 # FastAPI / Python
 *.pyc
 __pycache__/
+.pytest_cache/
+*.tsbuildinfo
 /build/
 /dist/
 .cache/
+!frontend/package-lock.json
 
 # Documentation (keep docs tracked, but ignore build outputs)

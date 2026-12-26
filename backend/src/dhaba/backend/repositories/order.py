@@ -1,0 +1,78 @@
+"""Order repository for data access operations."""
+
+from uuid import UUID
+from sqlalchemy import select, and_, desc, func
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from dhaba.backend.models.order import Order
+
+
+class OrderRepository:
+    """Repository for Order model operations."""
+
+    def __init__(self, db: AsyncSession):
+        self.db = db
+
+    async def get_by_id(self, order_id: UUID, *, lock: bool = False) -> Order | None:
+        query = select(Order).where(Order.id == order_id)
+        if lock:
+            query = query.with_for_update().execution_options(populate_existing=True)
+        result = await self.db.execute(query)
+        return result.scalar_one_or_none()
+
+    async def get_by_user(
+        self, user_id: UUID, skip: int = 0, limit: int = 100, status: str | None = None
+    ) -> list[Order]:
+        query = select(Order).where(Order.user_id == user_id)
+        if status:
+            query = query.where(Order.status == status)
+        query = query.order_by(desc(Order.created_at)).offset(skip).limit(limit)
+        result = await self.db.execute(query)
+        return list(result.scalars().all())
+
+    async def get_all(
+        self,
+        skip: int = 0,
+        limit: int = 100,
+        status: str | None = None,
+        user_id: UUID | None = None,
+    ) -> list[Order]:
+        query = select(Order)
+        conditions = []
+        if status:
+            conditions.append(Order.status == status)
+        if user_id:
+            conditions.append(Order.user_id == user_id)
+        if conditions:
+            query = query.where(and_(*conditions))
+        query = query.order_by(desc(Order.created_at)).offset(skip).limit(limit)
+        result = await self.db.execute(query)
+        return list(result.scalars().all())
+
+    async def get_waiting_orders(self) -> list[Order]:
+        """Get orders in waiting status ordered FIFO by confirmed_at."""
+        result = await self.db.execute(
+            select(Order)
+            .where(Order.status == "waiting")
+            .order_by(func.coalesce(Order.confirmed_at, Order.created_at), Order.created_at, Order.id)
+        )
+        return list(result.scalars().all())
+
+    async def get_preparing_count(self) -> int:
+        """Count orders currently in preparing status."""
+        return await self.db.scalar(select(func.count()).select_from(Order).where(Order.status == "preparing"))
+
+    async def create(self, order: Order) -> Order:
+        self.db.add(order)
+        await self.db.flush()
+        await self.db.refresh(order)
+        return order
+
+    async def update(self, order_id: UUID, **kwargs) -> Order | None:
+        order = await self.get_by_id(order_id)
+        if order:
+            for key, value in kwargs.items():
+                setattr(order, key, value)
+            await self.db.flush()
+            await self.db.refresh(order)
+        return order
