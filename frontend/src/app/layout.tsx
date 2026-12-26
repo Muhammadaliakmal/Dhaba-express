@@ -1,11 +1,28 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
+import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://dhaba-express.vercel.app"),
   title: { default: "Dhaba Express | Fresh meals, ready for pickup", template: "%s | Dhaba Express" },
-  description: "Explore the Dhaba Express menu, customize your meal, and place a cash order for pickup.",
+  description:
+    "Explore the Dhaba Express menu, customize your meal, and place a cash order for pickup or delivery. Follow every order live from the kitchen to your table.",
+  applicationName: "Dhaba Express",
+  openGraph: {
+    title: "Dhaba Express | Fresh meals, ready for pickup",
+    description: "Desi comfort food cooked to order. Customize your meal, track it live, and pay cash on pickup or delivery.",
+    type: "website",
+    siteName: "Dhaba Express",
+  },
+  icons: { icon: "/favicon.ico" },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#174f3c",
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -16,6 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <SiteHeader />
         </Suspense>
         <div id="main-content" tabIndex={-1}>{children}</div>
+        <SiteFooter />
       </body>
     </html>
   );

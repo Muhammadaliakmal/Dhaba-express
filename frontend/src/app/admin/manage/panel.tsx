@@ -2,13 +2,20 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { messageOf } from "@/lib/api";
+import { Alert, LoadingBlock, Notice } from "@/components/ui";
 
-export const inputClass = "w-full rounded border border-zinc-300 px-2 py-1";
-export const buttonClass = "rounded bg-blue-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-50";
-export const boxClass = "rounded-lg border border-zinc-200 bg-white p-4";
+/** Shared classes for the management panels. Global form styles cover inputs. */
+export const inputClass = "";
+export const buttonClass = "btn btn-primary btn-sm";
+export const boxClass = "panel";
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="grid gap-1 text-sm">{label}{children}</label>;
+  return (
+    <label className="label">
+      {label}
+      {children}
+    </label>
+  );
 }
 
 export function formValues(event: FormEvent<HTMLFormElement>) {
@@ -50,9 +57,8 @@ export function usePanel<T>(load: () => Promise<T>) {
 }
 
 export function Feedback({ error, feedback, loading }: { error: string; feedback: string; loading?: boolean }) {
-  return <>
-    {error && <p role="alert" className="text-red-700">{error}</p>}
-    {feedback && <p role="status" className="text-green-800">{feedback}</p>}
-    {loading && !error && <p role="status">Loading…</p>}
-  </>;
+  if (error) return <div className="mb-4"><Alert>{error}</Alert></div>;
+  if (feedback) return <div className="mb-4"><Notice>{feedback}</Notice></div>;
+  if (loading) return <LoadingBlock label="Loading…" />;
+  return null;
 }

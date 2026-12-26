@@ -3,7 +3,18 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { api, messageOf, type DashboardStats } from "@/lib/api";
-import { money, signOut, useUser } from "@/lib/shop";
+import { statusLabel } from "@/lib/format";
+import { money, useUser } from "@/lib/shop";
+import { Alert, EmptyState, Notice, PageHeader, Skeleton } from "@/components/ui";
+
+const SHORTCUTS = [
+  { href: "/admin/orders", icon: "🧾", title: "Manage orders", desc: "Update statuses and confirm cash" },
+  { href: "/admin/manage", icon: "⚙", title: "Restaurant management", desc: "Menu, inventory, staff, reports" },
+  { href: "/kitchen/cash", icon: "💵", title: "Cash desk", desc: "Confirm and reconcile cash payments" },
+  { href: "/support", icon: "💬", title: "Support tickets", desc: "Reply to customer questions" },
+  { href: "/notifications", icon: "🔔", title: "Inbox", desc: "Low-stock and order alerts" },
+  { href: "/", icon: "🍽", title: "View storefront", desc: "See the menu as customers do" },
+];
 
 export default function AdminDashboardPage() {
   const user = useUser();
@@ -12,19 +23,26 @@ export default function AdminDashboardPage() {
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (user?.role !== "admin") return;
     let active = true;
     Promise.all([api.getDashboardStats(), api.getTaxConfig()]).then(([data, config]) => {
-      if (active) { setStats(data); setTax(config.tax_percentage); }
-    }).catch((err: unknown) => { if (active) setError(messageOf(err, "Could not load the dashboard.")); });
+      if (active) {
+        setStats(data);
+        setTax(config.tax_percentage);
+        setError("");
+      }
+    }).catch((err: unknown) => {
+      if (active) setError(messageOf(err, "Could not load the dashboard."));
+    });
     return () => { active = false; };
-  }, [user?.id, user?.role]);
+  }, [user?.id, user?.role, reloadKey]);
 
   async function saveTax(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (tax === null) return;
+    if (tax === null || Number.isNaN(tax)) return;
     setBusy(true);
     setFeedback("");
     setError("");
@@ -39,38 +57,179 @@ export default function AdminDashboardPage() {
     }
   }
 
-  if (user === undefined) return <p className="p-5">Loading session…</p>;
-  if (user?.role !== "admin") return <p className="p-5"><Link href="/login">Administrator sign in required</Link></p>;
+  function reload() {
+    setError("");
+    setFeedback("");
+    setStats(null);
+    setReloadKey((key) => key + 1);
+  }
+
+  if (user === undefined) {
+    return (
+      <main className="page-shell">
+        <PageHeader eyebrow="Administration" title="Dashboard" />
+        <p role="status" className="loading-row"><span className="spinner" aria-hidden="true" />Loading session…</p>
+      </main>
+    );
+  }
+
+  if (user?.role !== "admin") {
+    return (
+      <main className="page-shell page-shell-narrow">
+        <PageHeader eyebrow="Administration" title="Dashboard" />
+        <div className="panel">
+          <EmptyState icon="🔐" title="Administrator sign in required">
+            <p>
+              {user
+                ? "You are signed in with a different account. Sign out from the header, then sign in with an administrator account."
+                : "Sign in with an administrator account to view sales, manage the menu, and run the restaurant."}
+            </p>
+            {!user
+              ? <Link className="btn btn-primary" href="/login?next=/admin">Administrator sign in</Link>
+              : <Link className="btn btn-secondary" href={user.role === "kitchen_staff" ? "/kitchen" : "/"}>Go back</Link>}
+          </EmptyState>
+        </div>
+      </main>
+    );
+  }
+
+  const statusEntries = stats ? Object.entries(stats.orders_by_status).sort((a, b) => b[1] - a[1]) : [];
+  const maxStatusCount = Math.max(1, ...statusEntries.map(([, count]) => count));
 
   return (
-    <main className="mx-auto max-w-5xl p-5 text-zinc-900">
-      <div className="flex items-center justify-between gap-3"><Link href="/" className="text-blue-700">Dhaba Express</Link><button onClick={signOut}>Sign out</button></div>
-      <h1 className="my-4 text-3xl font-bold">Admin dashboard</h1>
-      <nav className="mb-5 flex flex-wrap gap-4 text-blue-700">
-        <Link href="/admin/orders">Manage orders</Link><Link href="/admin/manage">Restaurant management</Link>
-        <Link href="/support">Support tickets</Link><Link href="/notifications">Inbox</Link>
-      </nav>
-      {error && <p role="alert" className="mb-3 text-red-700">{error}</p>}
-      {!stats && !error && <p role="status">Loading statistics…</p>}
-      {stats && <>
-        <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {([["Orders", stats.total_orders], ["Revenue", money(stats.total_revenue_cents)],
-            ["Average completed order", money(stats.average_order_value_cents)], ["Low-stock ingredients", stats.low_stock_ingredients]] as const)
-            .map(([label, value]) => <div key={label} className="rounded border bg-white p-4"><dt>{label}</dt><dd className="text-xl font-semibold">{value}</dd></div>)}
+    <main className="page-shell page-shell-wide">
+      <PageHeader
+        eyebrow="Administration"
+        title="Dashboard"
+        subtitle="A live snapshot of orders, revenue, and stock across Dhaba Express."
+        back={{ href: "/", label: "View storefront" }}
+        actions={
+          <>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={reload}>↻ Refresh</button>
+            <Link className="btn btn-primary btn-sm" href="/admin/orders">Manage orders</Link>
+          </>
+        }
+      />
+
+      {error && (
+        <div className="mb-4 grid justify-items-start gap-2">
+          <Alert>{error}</Alert>
+          {!stats && <button type="button" className="btn btn-secondary btn-sm" onClick={reload}>Try again</button>}
+        </div>
+      )}
+
+      {!stats && !error && (
+        <>
+          <p role="status" className="loading-row mb-4"><span className="spinner" aria-hidden="true" />Loading statistics…</p>
+          <div className="stat-grid mb-5" aria-hidden="true">
+            {[0, 1, 2, 3].map((index) => (
+              <div className="stat-card" key={index}>
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="h-7 w-28" />
+                <Skeleton className="h-3 w-32" />
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {stats && (
+        <dl className="stat-grid mb-5">
+          <div className="stat-card">
+            <dt className="stat-label"><span className="stat-icon" aria-hidden="true">🧾</span>Total orders</dt>
+            <dd className="stat-value m-0">{stats.total_orders.toLocaleString()}</dd>
+            <dd className="stat-hint m-0">All orders placed to date</dd>
+          </div>
+          <div className="stat-card">
+            <dt className="stat-label"><span className="stat-icon" aria-hidden="true">💰</span>Revenue</dt>
+            <dd className="stat-value m-0">{money(stats.total_revenue_cents)}</dd>
+            <dd className="stat-hint m-0">Recorded across completed sales</dd>
+          </div>
+          <div className="stat-card">
+            <dt className="stat-label"><span className="stat-icon" aria-hidden="true">📊</span>Average completed order</dt>
+            <dd className="stat-value m-0">{money(stats.average_order_value_cents)}</dd>
+            <dd className="stat-hint m-0">Average value per completed order</dd>
+          </div>
+          <div className="stat-card" data-tone={stats.low_stock_ingredients > 0 ? "red" : undefined}>
+            <dt className="stat-label"><span className="stat-icon" aria-hidden="true">⚠️</span>Low-stock ingredients</dt>
+            <dd className="stat-value m-0">{stats.low_stock_ingredients.toLocaleString()}</dd>
+            <dd className="stat-hint m-0">{stats.low_stock_ingredients > 0 ? "At or below minimum — restock soon" : "All ingredients are stocked"}</dd>
+          </div>
         </dl>
-        <h2 className="my-4 text-xl font-semibold">Orders by status</h2>
-        {Object.keys(stats.orders_by_status).length === 0 && <p>No orders yet.</p>}
-        <ul className="mb-5 space-y-1">
-          {Object.entries(stats.orders_by_status).map(([status, count]) => <li key={status} className="capitalize">{status.replaceAll("_", " ")} · {count}</li>)}
-        </ul>
-      </>}
-      {tax !== null && <form onSubmit={saveTax} className="max-w-sm rounded border bg-white p-4">
-        <h2 className="mb-3 text-xl font-semibold">Checkout tax</h2>
-        <label>Percentage <input className="ml-2 w-24 rounded border p-1" type="number" step="0.01" min={0} max={100} required
-          value={tax} onChange={(event) => setTax(event.target.valueAsNumber)} /></label>
-        <button disabled={busy} className="ml-3 text-blue-700">Save</button>
-        {feedback && <p role="status" className="mt-2">{feedback}</p>}
-      </form>}
+      )}
+
+      <section className="mb-6" aria-labelledby="shortcuts-heading">
+        <h2 id="shortcuts-heading" className="mb-3 text-lg font-extrabold tracking-tight">Jump to</h2>
+        <div className="quick-grid">
+          {SHORTCUTS.map((item) => (
+            <Link className="quick-link" href={item.href} key={item.href}>
+              <span className="quick-link-icon" aria-hidden="true">{item.icon}</span>
+              <span>
+                <strong>{item.title}</strong>
+                <span>{item.desc}</span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {stats && (
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)] lg:items-start">
+          <section className="panel" aria-labelledby="status-heading">
+            <h2 id="status-heading" className="panel-title">Orders by status</h2>
+            {statusEntries.length === 0 ? (
+              <p className="m-0 text-sm text-muted">No orders yet. New orders will show up here as soon as customers check out.</p>
+            ) : (
+              <ul className="status-bars">
+                {statusEntries.map(([status, count]) => (
+                  <li className="status-bar-row" key={status}>
+                    <span>{statusLabel(status)}</span>
+                    <span className="status-bar-track" aria-hidden="true">
+                      <span className="status-bar-fill" style={{ width: `${Math.round((count / maxStatusCount) * 100)}%` }} />
+                    </span>
+                    <span className="status-bar-count">{count}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="field-hint mt-4">
+              Need to move an order along? Open <Link className="link" href="/admin/orders">Manage orders</Link>.
+            </p>
+          </section>
+
+          <section className="panel" aria-labelledby="tax-heading">
+            <h2 id="tax-heading" className="panel-title">Checkout tax</h2>
+            <p className="panel-sub">Applied to the dish subtotal at checkout. A change affects new quotes and orders.</p>
+            {tax === null ? (
+              <p role="status" className="loading-row"><span className="spinner" aria-hidden="true" />Loading tax setting…</p>
+            ) : (
+              <form onSubmit={saveTax} className="grid gap-3">
+                <div>
+                  <label className="label" htmlFor="tax-percentage">Tax percentage (%)</label>
+                  <input
+                    id="tax-percentage"
+                    className="mt-1"
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    max={100}
+                    required
+                    value={Number.isNaN(tax) ? "" : tax}
+                    onChange={(event) => setTax(event.target.value === "" ? Number.NaN : event.target.valueAsNumber)}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
+                    {busy ? "Saving…" : "Save tax rate"}
+                  </button>
+                  <span className="field-hint">Currently {Number.isNaN(tax) ? "—" : `${tax}%`}</span>
+                </div>
+              </form>
+            )}
+            {feedback && <div className="mt-3"><Notice>{feedback}</Notice></div>}
+          </section>
+        </div>
+      )}
     </main>
   );
 }

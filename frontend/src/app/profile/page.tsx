@@ -1,32 +1,161 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, messageOf, type User } from "@/lib/api";
-import { useUser } from "@/lib/shop";
+import { initials, roleLabel } from "@/lib/format";
+import { signOut, useUser } from "@/lib/shop";
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from "@/components/ui";
+
+type QuickLink = { href: string; icon: string; title: string; desc: string };
+
+const CUSTOMER_LINKS: QuickLink[] = [
+  { href: "/orders", icon: "🧾", title: "My orders", desc: "Track live orders and see your history" },
+  { href: "/notifications", icon: "🔔", title: "Inbox", desc: "Updates about your orders and offers" },
+  { href: "/support", icon: "💬", title: "Support", desc: "Ask a question or report an issue" },
+  { href: "/reviews", icon: "★", title: "Reviews", desc: "See what other customers are saying" },
+  { href: "/", icon: "🍽", title: "Browse the menu", desc: "Start a new order" },
+];
 
 export default function ProfilePage() {
   const user = useUser();
+  const router = useRouter();
   const [profile, setProfile] = useState<User | null>(null);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+
   useEffect(() => {
     if (!user?.id) return;
     let active = true;
-    api.profile().then((result) => { if (active) setProfile(result); })
-      .catch((err: unknown) => { if (active) setError(messageOf(err, "Could not load your profile.")); });
+    api.profile().then((result) => {
+      if (active) { setProfile(result); setError(""); }
+    }).catch((err: unknown) => {
+      if (active) setError(messageOf(err, "Could not load your profile."));
+    });
     return () => { active = false; };
-  }, [user?.id]);
-  if (user === undefined) return <p className="p-5">Loading session…</p>;
-  if (!user) return <p className="p-5"><Link href="/login">Sign in to view your profile</Link></p>;
-  return <main className="mx-auto max-w-xl space-y-4 p-5">
-    <Link href="/" className="text-blue-700">Dhaba Express</Link>
-    <h1 className="text-3xl font-bold">Your profile</h1>
-    {error && <p role="alert" className="text-red-700">{error}</p>}
-    {!profile && !error && <p role="status">Loading profile…</p>}
-    {profile && <dl className="space-y-3 rounded border bg-white p-4">
-      <div><dt className="font-medium">Username</dt><dd>{profile.username}</dd></div>
-      <div><dt className="font-medium">Email</dt><dd>{profile.email}</dd></div>
-      <div><dt className="font-medium">Account role</dt><dd className="capitalize">{profile.role.replaceAll("_", " ")}</dd></div>
-    </dl>}
-  </main>;
+  }, [user?.id, reloadKey]);
+
+  function handleSignOut() {
+    signOut();
+    router.push("/");
+  }
+
+  if (user === undefined) {
+    return (
+      <main className="page-shell page-shell-narrow">
+        <PageHeader eyebrow="Your account" title="Profile" />
+        <LoadingBlock label="Loading session…" />
+      </main>
+    );
+  }
+
+  if (!user) {
+    return (
+      <main className="page-shell page-shell-narrow">
+        <PageHeader eyebrow="Your account" title="Profile" subtitle="Your account details and shortcuts in one place." />
+        <div className="panel">
+          <EmptyState icon="👤" title="Sign in to view your profile">
+            <p>Sign in with your Dhaba Express account to see your details.</p>
+            <Link className="btn btn-primary" href="/login?next=/profile">Sign in</Link>
+          </EmptyState>
+        </div>
+      </main>
+    );
+  }
+
+  const shown = profile ?? user;
+  const links: QuickLink[] = shown.role === "admin"
+    ? [
+        { href: "/admin", icon: "▦", title: "Admin dashboard", desc: "Revenue, orders, and tax settings" },
+        { href: "/admin/orders", icon: "🧾", title: "Manage orders", desc: "Status updates and cash confirmation" },
+        { href: "/admin/manage", icon: "⚙", title: "Restaurant management", desc: "Menu, stock, staff, reports, and more" },
+        { href: "/notifications", icon: "🔔", title: "Inbox", desc: "Low-stock and order alerts" },
+      ]
+    : shown.role === "kitchen_staff"
+      ? [
+          { href: "/kitchen", icon: "🔥", title: "Kitchen board", desc: "Queue and stove workload" },
+          ...(shown.can_verify_cash
+            ? [{ href: "/kitchen/cash", icon: "💵", title: "Cash desk", desc: "Confirm and reconcile cash payments" }]
+            : []),
+          { href: "/notifications", icon: "🔔", title: "Inbox", desc: "Operational alerts" },
+        ]
+      : CUSTOMER_LINKS;
+
+  return (
+    <main className="page-shell">
+      <PageHeader
+        eyebrow="Your account"
+        title="Profile"
+        subtitle="Your account details and handy shortcuts."
+        back={shown.role === "customer" ? { href: "/", label: "Back to menu" } : { href: shown.role === "admin" ? "/admin" : "/kitchen", label: "Back to dashboard" }}
+        actions={<button type="button" className="btn btn-danger btn-sm" onClick={handleSignOut}>Sign out</button>}
+      />
+
+      {error && (
+        <div className="mb-4 grid justify-items-start gap-2">
+          <Alert>{error}</Alert>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setError(""); setReloadKey((key) => key + 1); }}>Try again</button>
+        </div>
+      )}
+
+      <section className="panel mb-5">
+        <div className="profile-head">
+          <span className="profile-avatar" aria-hidden="true">{initials(shown.username)}</span>
+          <div>
+            <h2 className="m-0 text-2xl font-extrabold tracking-tight">{shown.username}</h2>
+            <p className="m-0 mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+              <StatusBadge tone={shown.role === "admin" ? "amber" : shown.role === "kitchen_staff" ? "blue" : "green"}>
+                {roleLabel(shown.role)}
+              </StatusBadge>
+              <StatusBadge tone={shown.is_active ? "green" : "red"}>{shown.is_active ? "Active" : "Inactive"}</StatusBadge>
+              {!profile && <span role="status" className="loading-row"><span className="spinner" aria-hidden="true" />Refreshing…</span>}
+            </p>
+          </div>
+        </div>
+
+        <dl className="detail-grid mt-5">
+          <div className="detail-item">
+            <dt>Username</dt>
+            <dd>{shown.username}</dd>
+          </div>
+          <div className="detail-item">
+            <dt>Email</dt>
+            <dd>{shown.email}</dd>
+          </div>
+          <div className="detail-item">
+            <dt>Account role</dt>
+            <dd>{roleLabel(shown.role)}</dd>
+          </div>
+          {shown.role === "kitchen_staff" && (
+            <div className="detail-item">
+              <dt>Cash verification</dt>
+              <dd>{shown.can_verify_cash ? "Allowed" : "Not allowed"}</dd>
+            </div>
+          )}
+          {shown.role === "customer" && (
+            <div className="detail-item">
+              <dt>Payments</dt>
+              <dd>Cash at pickup or delivery</dd>
+            </div>
+          )}
+        </dl>
+      </section>
+
+      <section aria-labelledby="quick-links-heading">
+        <h2 id="quick-links-heading" className="mb-3 text-lg font-extrabold tracking-tight">Quick links</h2>
+        <div className="quick-grid">
+          {links.map((link) => (
+            <Link className="quick-link" href={link.href} key={link.href}>
+              <span className="quick-link-icon" aria-hidden="true">{link.icon}</span>
+              <span>
+                <strong>{link.title}</strong>
+                <span>{link.desc}</span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+    </main>
+  );
 }

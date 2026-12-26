@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { dishVisual, type BadgeTone } from "@/lib/format";
 
@@ -52,7 +53,7 @@ export function PageHeader({
     <>
       {(back || actions) && (
         <div className="topbar">
-          {back ? <a className="back-link" href={back.href}>← {back.label}</a> : <span />}
+          {back ? <Link className="back-link" href={back.href}>← {back.label}</Link> : <span />}
           {actions && <div className="page-actions">{actions}</div>}
         </div>
       )}
@@ -83,6 +84,20 @@ export function EmptyState({ icon = "🍽️", title, children }: { icon?: strin
       <h2>{title}</h2>
       {children}
     </div>
+  );
+}
+
+export function Alert({ children }: { children: ReactNode }) {
+  return <p role="alert">{children}</p>;
+}
+
+export function Notice({ tone = "green", children }: { tone?: "green" | "amber" | "red"; children: ReactNode }) {
+  const toneClass = tone === "amber" ? " notice-amber" : tone === "red" ? " notice-red" : "";
+  return (
+    <p className={`notice${toneClass}`} role="status">
+      <span className="notice-icon" aria-hidden="true">{tone === "red" ? "⚠" : tone === "amber" ? "⏳" : "✓"}</span>
+      <span>{children}</span>
+    </p>
   );
 }
 

@@ -3,17 +3,45 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { api, API_BASE_URL, isTemporaryApiFailure, messageOf, type TrackingStatus } from "@/lib/api";
+import {
+  api, API_BASE_URL, isTemporaryApiFailure, messageOf, type Order, type TrackingStatus,
+} from "@/lib/api";
+import {
+  formatDateTime, paymentLabel, portionLabel, statusLabel, timeAgo,
+} from "@/lib/format";
+import { money } from "@/lib/shop";
+import { Alert, LoadingBlock, Notice, PageHeader } from "@/components/ui";
+
+const FINAL_STATUSES = ["delivered", "picked_up", "cancelled", "rejected"];
+const EARLY_STATUSES = ["placed", "confirmed", "waiting"];
 
 export default function OrderTrackingPage() {
-  return <Suspense fallback={<p className="p-5" role="status">Loading order…</p>}><OrderTracking /></Suspense>;
+  return (
+    <Suspense fallback={
+      <main className="page-shell page-shell-narrow">
+        <PageHeader eyebrow="Order tracking" title="Track your order" />
+        <LoadingBlock label="Loading order…" />
+      </main>
+    }>
+      <OrderTracking />
+    </Suspense>
+  );
 }
 
 function OrderTracking() {
   const { orderId } = useParams<{ orderId: string }>();
   const [order, setOrder] = useState<TrackingStatus | null>(null);
+  const [details, setDetails] = useState<Order | null>(null);
   const [error, setError] = useState("");
   const [connected, setConnected] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [actionError, setActionError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    api.getOrder(orderId).then((data) => { if (active) setDetails(data); }).catch(() => {});
+    return () => { active = false; };
+  }, [orderId]);
 
   useEffect(() => {
     let stopped = false;
@@ -80,20 +108,201 @@ function OrderTracking() {
     return () => { stopped = true; clearTimeout(reconnect); socket?.close(); };
   }, [orderId]);
 
+  async function cancelOrder() {
+    if (!window.confirm("Cancel this order? Any reserved ingredients will be released.")) return;
+    setCancelling(true);
+    setActionError("");
+    try {
+      const changed = await api.cancelOrder(orderId);
+      setDetails(changed);
+      setOrder((previous) => previous ? {
+        ...previous,
+        current_status: changed.status,
+        last_updated: new Date().toISOString(),
+      } : previous);
+    } catch (err: unknown) {
+      setActionError(messageOf(err, "Could not cancel this order."));
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  const status = order?.current_status ?? "";
+  const terminalBad = ["cancelled", "rejected"].includes(status);
+  const isFinal = FINAL_STATUSES.includes(status);
+  const isDelivery = details?.pickup_delivery === "delivery" || status === "out_for_delivery" || status === "delivered";
+  const heroTone = terminalBad ? "red" : EARLY_STATUSES.includes(status) ? "amber" : undefined;
+
+  const steps = isDelivery
+    ? [
+        { label: "Order received", hint: "We have your order and payment method." },
+        { label: "Being prepared", hint: "The kitchen is cooking your dishes fresh." },
+        { label: "Ready for dispatch", hint: "Packed and waiting for the rider." },
+        { label: "Out for delivery", hint: "Your rider is on the way." },
+        { label: "Delivered", hint: "Enjoy your meal!" },
+      ]
+    : [
+        { label: "Order received", hint: "We have your order and payment method." },
+        { label: "Being prepared", hint: "The kitchen is cooking your dishes fresh." },
+        { label: "Ready for pickup", hint: "Collect from the counter and pay cash." },
+        { label: "Picked up", hint: "Enjoy your meal!" },
+      ];
+
+  const stepIndex = isDelivery
+    ? ({ placed: 0, confirmed: 0, waiting: 0, preparing: 1, cooked: 2, ready: 2, out_for_delivery: 3, delivered: 4 } as Record<string, number>)[status] ?? 0
+    : ({ placed: 0, confirmed: 0, waiting: 0, preparing: 1, cooked: 2, ready: 2, picked_up: 3 } as Record<string, number>)[status] ?? 0;
+
+  const cookingMinutes = Math.max(1, Math.ceil((order?.estimated_preparation_seconds ?? 0) / 60));
+  const canCancel = EARLY_STATUSES.includes(status);
+
   return (
-    <main className="mx-auto max-w-xl p-5 text-zinc-900">
-      <Link href="/orders" className="text-blue-700">My orders</Link>
-      <h1 className="my-4 text-3xl font-bold">Track order</h1>
-      {error && <p role="alert" className="text-red-700">{error}</p>}
-      {!order && !error && <p role="status">Loading order…</p>}
-      {order && <div className="space-y-3 rounded-lg border bg-white p-5">
-        <p className="font-semibold capitalize" aria-live="polite">{order.current_status.replaceAll("_", " ")}</p>
-        <p className="text-sm text-zinc-600">Updated {new Date(order.last_updated).toLocaleString()}</p>
-        {order.preparation_block_reason && <p>{order.preparation_block_reason}</p>}
-        {["waiting", "preparing"].includes(order.current_status) && <p>Estimated cooking time {Math.ceil(order.estimated_preparation_seconds / 60)} minutes</p>}
-        {order.estimated_delivery_minutes !== null && <p>Estimated delivery time (weather estimate): {order.estimated_delivery_minutes} minutes</p>}
-        <p role="status" className="text-sm text-zinc-600">{connected ? "Live updates connected" : "Connecting to live updates…"}</p>
-      </div>}
+    <main className="page-shell">
+      <PageHeader
+        eyebrow={`Order #${orderId.slice(0, 8)}`}
+        title="Track your order"
+        subtitle="This page updates live as the kitchen and counter move your order along."
+        back={{ href: "/orders", label: "My orders" }}
+      />
+
+      {error && (
+        <div className="mb-4">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+
+      {!order && !error && <LoadingBlock label="Loading order…" />}
+
+      {order && (
+        <>
+          <section className="track-hero mb-5" data-tone={heroTone} aria-live="polite">
+            <p className="track-eyebrow">Order #{orderId.slice(0, 8)} · {isDelivery ? "Delivery" : "Pickup"}</p>
+            <h2 className="track-status">{statusLabel(status)}</h2>
+            <p className="track-updated">
+              Updated {formatDateTime(order.last_updated)} · {timeAgo(order.last_updated)}
+            </p>
+            {!isFinal && (
+              <p className="track-live" data-connected={connected ? "true" : "false"}>
+                <span className="dot" aria-hidden="true" />
+                {connected ? "Live updates connected" : "Connecting to live updates…"}
+              </p>
+            )}
+            <div className="track-facts">
+              {["waiting", "preparing"].includes(status) && (
+                <div className="track-fact">
+                  <span>Est. cooking time</span>
+                  <strong>{cookingMinutes} min</strong>
+                </div>
+              )}
+              {order.estimated_delivery_minutes !== null && ["preparing", "cooked", "ready", "out_for_delivery"].includes(status) && (
+                <div className="track-fact">
+                  <span>Est. delivery (weather-aware)</span>
+                  <strong>{order.estimated_delivery_minutes} min</strong>
+                </div>
+              )}
+              {details && (
+                <>
+                  <div className="track-fact">
+                    <span>Total</span>
+                    <strong>{money(details.total_cents)}</strong>
+                  </div>
+                  <div className="track-fact">
+                    <span>Payment</span>
+                    <strong>{paymentLabel(details.payment_status)}</strong>
+                  </div>
+                </>
+              )}
+            </div>
+          </section>
+
+          {order.preparation_block_reason && !isFinal && (
+            <div className="mb-5">
+              <Notice tone="amber">{order.preparation_block_reason}</Notice>
+            </div>
+          )}
+
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
+            <section className="panel" aria-labelledby="progress-heading">
+              <h2 id="progress-heading" className="panel-title">Progress</h2>
+              {terminalBad ? (
+                <Notice tone="red">
+                  This order was {statusLabel(status).toLowerCase()}. If you have questions or need a refund, contact support.
+                </Notice>
+              ) : (
+                <ol className="timeline">
+                  {steps.map((step, index) => {
+                    const state = index < stepIndex ? "done" : index === stepIndex ? "current" : "upcoming";
+                    return (
+                      <li
+                        key={step.label}
+                        className="timeline-step"
+                        data-state={state}
+                        aria-current={state === "current" ? "step" : undefined}
+                      >
+                        <span className="timeline-dot" aria-hidden="true">
+                          {state === "done" ? "✓" : state === "current" ? "●" : index + 1}
+                        </span>
+                        <div>
+                          <div className="timeline-label">{step.label}</div>
+                          <div className="timeline-hint">
+                            {state === "current" ? step.hint : state === "done" ? "Completed" : "Waiting"}
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+
+              {canCancel && (
+                <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-dashed border-[var(--line)] pt-4">
+                  <button type="button" className="btn btn-danger btn-sm" disabled={cancelling} onClick={cancelOrder}>
+                    {cancelling ? "Cancelling…" : "Cancel order"}
+                  </button>
+                  <span className="field-hint">You can cancel free of charge until the kitchen starts cooking.</span>
+                </div>
+              )}
+              {actionError && <div className="mt-3"><Alert>{actionError}</Alert></div>}
+            </section>
+
+            <aside className="panel" aria-labelledby="summary-heading">
+              <h2 id="summary-heading" className="panel-title">Order summary</h2>
+              {details ? (
+                <>
+                  <ul className="summary-mini-list">
+                    {details.items.map((item) => (
+                      <li key={item.id}>
+                        <span>
+                          <span className="mini-qty">{item.quantity}×</span> {item.food_name}
+                          <span className="block text-xs text-muted">
+                            {portionLabel(item.portion_size)} portion
+                            {item.customization_names?.length ? ` · ${item.customization_names.join(", ")}` : ""}
+                          </span>
+                        </span>
+                        <span className="whitespace-nowrap">{money(item.subtotal_cents)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="summary-row"><span>Subtotal</span><span>{money(details.subtotal_cents)}</span></div>
+                  <div className="summary-row"><span>Tax</span><span>{money(details.tax_cents)}</span></div>
+                  {details.delivery_fee_cents > 0 && (
+                    <div className="summary-row"><span>Delivery fee</span><span>{money(details.delivery_fee_cents)}</span></div>
+                  )}
+                  <div className="summary-row total"><span>Total</span><span>{money(details.total_cents)}</span></div>
+                  {details.delivery_address && (
+                    <p className="field-hint mt-3">📍 Delivering to {details.delivery_address}</p>
+                  )}
+                </>
+              ) : (
+                <p className="field-hint">Items and totals for this order will appear here when available.</p>
+              )}
+              <div className="mt-4 grid gap-2">
+                <Link className="btn btn-secondary btn-block" href="/">Order something else</Link>
+                <Link className="btn btn-ghost btn-block" href="/support">Get help with this order</Link>
+              </div>
+            </aside>
+          </div>
+        </>
+      )}
     </main>
   );
 }
