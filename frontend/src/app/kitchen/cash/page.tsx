@@ -83,7 +83,7 @@ export default function CashDeskPage() {
     }
   }
 
-  function useInReconciliation(payment: Payment) {
+  function fillReconciliation(payment: Payment) {
     setOrderId(payment.order_id);
     setAmount((payment.amount_cents / 100).toFixed(2));
     document.getElementById("reconcile-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -213,7 +213,7 @@ export default function CashDeskPage() {
                           type="button"
                           className="btn btn-secondary btn-sm"
                           disabled={busyId !== ""}
-                          onClick={() => useInReconciliation(payment)}
+                          onClick={() => fillReconciliation(payment)}
                         >
                           Use in reconciliation
                         </button>

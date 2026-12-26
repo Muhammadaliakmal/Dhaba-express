@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cacheLife } from "next/cache";
 
 const footerLinks = [
   { href: "/", label: "Menu" },
@@ -8,7 +9,15 @@ const footerLinks = [
   { href: "/login", label: "Sign in" },
 ];
 
-export function SiteFooter() {
+/** Cached with the longest lifetime so the copyright year can live in the static shell. */
+async function getCurrentYear() {
+  "use cache";
+  cacheLife("max");
+  return new Date().getFullYear();
+}
+
+export async function SiteFooter() {
+  const year = await getCurrentYear();
   return (
     <footer className="site-footer">
       <div className="site-footer-inner">
@@ -25,7 +34,7 @@ export function SiteFooter() {
           ))}
         </nav>
         <p className="site-footer-meta">
-          © {new Date().getFullYear()} Dhaba Express · Cash payments are verified at the counter or on delivery. Prices in PKR.
+          © {year} Dhaba Express · Cash payments are verified at the counter or on delivery. Prices in PKR.
         </p>
       </div>
     </footer>
