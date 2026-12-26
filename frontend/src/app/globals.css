@@ -34,6 +34,8 @@
 html { -webkit-text-size-adjust: 100%; }
 
 body {
+  display: flex;
+  flex-direction: column;
   margin: 0;
   min-height: 100vh;
   background:
@@ -47,6 +49,7 @@ body {
 }
 
 ::selection { background: #f4d9a5; color: var(--ink); }
+#main-content { flex: 1 0 auto; outline: none; }
 a { text-underline-offset: 0.18em; }
 a:hover { text-decoration-thickness: 2px; }
 button, input, select, textarea { font: inherit; }
@@ -285,6 +288,7 @@ input[type="file"] { padding: 0.45rem; }
    Loaders & empty states
 --------------------------------------------------------------------------- */
 .skeleton {
+  display: block;
   border-radius: 0.65rem;
   min-height: 1rem;
   background: linear-gradient(90deg, #ede8dc 25%, #f8f4ea 37%, #ede8dc 63%);
@@ -631,15 +635,15 @@ input[type="file"] { padding: 0.45rem; }
 
 .menu-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
 .search-box { position: relative; min-width: min(100%, 16rem); flex: 0 1 19rem; }
-.search-box input { padding-left: 2.35rem; }
-.search-box::before {
+.search-box input { padding-left: 2.5rem; }
+.search-icon {
   position: absolute;
   left: 0.85rem;
   top: 50%;
   transform: translateY(-50%);
-  content: "⌕";
-  color: var(--muted);
-  font-size: 1.1rem;
+  font-size: 0.95rem;
+  line-height: 1;
+  opacity: 0.6;
   pointer-events: none;
 }
 .search-box .search-clear {
@@ -1128,6 +1132,79 @@ details > summary:hover { color: var(--green); }
 .admin-panel h2 { font-size: 1.05rem; font-weight: 750; }
 .admin-panel h3 { font-size: 0.92rem; font-weight: 700; }
 .admin-panel form { font-size: 0.88rem; }
+
+/* Form layout helpers used across admin panels, checkout, and support */
+.check-row {
+  display: inline-flex;
+  align-items: center;
+  align-self: end;
+  gap: 0.45rem;
+  min-height: 2.3rem;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.check-row input { width: 1rem; height: 1rem; margin: 0; }
+.field-hint { margin: 0; color: var(--muted); font-size: 0.78rem; line-height: 1.45; }
+.subpanel {
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: #fff;
+  padding: 0.9rem;
+}
+.admin-item { border-top: 1px solid var(--line); padding: 0.55rem 0 0.35rem; }
+.admin-item > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0;
+  cursor: pointer;
+  list-style-position: inside;
+}
+.admin-item > summary::marker { color: var(--amber-ink); }
+.admin-item[open] > summary { margin-bottom: 0.65rem; font-weight: 750; }
+.row-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  border-top: 1px solid var(--line);
+  padding: 0.85rem 0;
+}
+.row-card:first-of-type { border-top: 0; padding-top: 0.25rem; }
+.row-card:last-child { padding-bottom: 0; }
+.row-title { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; font-size: 0.93rem; font-weight: 700; }
+.row-meta { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.82rem; overflow-wrap: anywhere; }
+.row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.report-list { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; font-size: 0.85rem; }
+.report-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  border-bottom: 1px dashed var(--line);
+  padding: 0.4rem 0;
+  color: var(--ink-soft);
+}
+.report-list li:last-child { border-bottom: 0; }
+.report-group { display: grid; gap: 0.45rem; }
+.report-group h3 { margin: 0; font-size: 0.86rem; font-weight: 750; color: var(--ink); }
+.report-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.code-block {
+  margin: 0.35rem 0 0;
+  max-height: 14rem;
+  overflow: auto;
+  border-radius: 0.6rem;
+  background: #f5f1e8;
+  padding: 0.6rem 0.75rem;
+  color: var(--ink-soft);
+  font-size: 0.76rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 /* ---------------------------------------------------------------------------
    Reviews / notifications / support
