@@ -1,0 +1,42 @@
+# Dependencies
+.venv/
+env/
+venv/
+
+# PyCache
+__pycache__/
+*.py[coc]
+*__pycache__/
+
+# Database
+*.db
+*.sqlite3
+*.sqlite
+
+# Logs
+*.log
+
+# Reports
+report.json
+
+# Environment variables
+.env
+
+# Next.js
+.next/
+out/
+
+# npm/yarn/pnpm node_modules/
+node_modules/
+package-lock.json
+yarn.lock
+pnpm-lockfile
+
+# FastAPI / Python
+*.pyc
+__pycache__/
+/build/
+/dist/
+.cache/
+
+# Documentation (keep docs tracked, but ignore build outputs)
