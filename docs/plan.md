@@ -106,12 +106,11 @@ Validation: All approved acceptance criteria pass.
 
 - [ ] Configure event-driven notification service.
 - [ ] Implement in-app notifications.
-- [ ] Configure email notification service (out of V1 scope, optionally).
-- [ ] Configure WhatsApp/SMS notifications (out of V1 scope).
+- [ ] Email, WhatsApp and SMS notifications remain outside approved V1 scope; do not configure external messaging providers.
 - [ ] Set up daily database backups.
 - [ ] Configure environment variables for production.
 - [ ] Deploy frontend to Vercel.
-- [ ] Deploy backend to Python hosting.
+- [ ] Deploy the FastAPI API as the Python Service in the same Vercel project as the Next.js frontend; see `docs/deployment.md`.
 - [ ] Set up domain and SSL.
 - [ ] Final validation and sign-off.
 
@@ -125,3 +124,7 @@ Validation: Production deployment successful; all features verified in staging.
 - Do not add unapproved features.
 - Update documentation when approved requirements change.
 - Commit completed milestones separately.
+
+## Current evidence checkpoint (2026-12-27)
+
+The task checklist records 37 VERIFIED, 23 PARTIAL, 3 DEFERRED and 0 OPEN. Local validation on 2026-12-27 reports 78 backend tests passed and 6 skipped, 5 frontend tests passed, ESLint and TypeScript checks passed, and the production build passed. The new Vercel Services config, Python 3.12 entrypoint and FastAPI import compatibility check are prepared. Vercel CLI validation was unavailable, Python 3.12 was not installed locally, and the Vercel runtime itself was not executed. PostgreSQL concurrency, durable Vercel backup/restore, TCP WebSockets and browser acceptance remain blocked. No commit or push was made; `main` remains at `57f2f1e` and `master` remains at `2456fc1`.

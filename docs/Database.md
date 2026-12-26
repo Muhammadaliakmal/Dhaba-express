@@ -5,7 +5,9 @@ This document defines the PostgreSQL database schema for Dhaba Express V1. The d
 
 Application entity IDs use PostgreSQL `UUID` columns. SQLAlchemy generates them before insert. Direct SQL inserts must supply an ID. The singleton tax configuration uses an integer key. Timestamps use `TIMESTAMPTZ` for timezone-aware storage.
 
-Alembic head `7e25d2714bf0` adds receipt metadata and the `ck_payments_receipt_details` consistency constraint. Validate the full upgrade, downgrade and catalog comparison in a fresh schema inside a dedicated test database. The offline SQL check is recorded separately from live validation in the [release acceptance report](release-acceptance.md).
+Alembic head `7e25d2714bf0` adds receipt metadata and the `ck_payments_receipt_details` consistency constraint. On 2026-12-26, the user-provided live Neon database was confirmed empty and upgraded from base through this head. Read-only verification confirmed the head, 16 public tables, 16 foreign keys and 54 indexes. The full downgrade/upgrade round trip, detailed catalog comparison and concurrency tests remain required on a dedicated isolated test database; the live schema was not downgraded. See the [release acceptance report](release-acceptance.md).
+
+Use the direct Neon URL for migrations and schema validation. Release tests use an empty database on a separate Neon endpoint with a dedicated role and TLS. Before creating a generated schema, the test runner checks the target database name and rejects application data in `public`. The catalog round trip and cleanup apply only to the generated schema. [Neon validation setup](release-runbook.md#provision-the-isolated-neon-test-database)
 
 ---
 
