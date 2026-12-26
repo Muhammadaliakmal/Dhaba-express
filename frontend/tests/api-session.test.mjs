@@ -7,6 +7,7 @@ const source = readFileSync(new URL("../src/lib/api.ts", import.meta.url), "utf8
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
+process.env.NEXT_PUBLIC_API_URL ??= "http://localhost:8000";
 const { api, ApiRequestError, isTemporaryApiFailure } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 function deferred() {
@@ -108,4 +109,21 @@ test("tracking retries temporary API failures without retrying authorization den
   assert.equal(isTemporaryApiFailure(new TypeError("Network unavailable")), true);
   for (const status of [429, 502, 503]) assert.equal(isTemporaryApiFailure(new ApiRequestError("Retry", status)), true);
   for (const status of [400, 401, 403, 404]) assert.equal(isTemporaryApiFailure(new ApiRequestError("Denied", status)), false);
+});
+
+test("production client refuses to fall back to localhost without configuration", async () => {
+  const previousApiUrl = process.env.NEXT_PUBLIC_API_URL;
+  const previousNodeEnv = process.env.NODE_ENV;
+  delete process.env.NEXT_PUBLIC_API_URL;
+  process.env.NODE_ENV = "production";
+  try {
+    const productionModule = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}#production`);
+    assert.equal(productionModule.API_BASE_URL, "");
+    await assert.rejects(productionModule.api.profile(), { status: 503 });
+  } finally {
+    if (previousApiUrl === undefined) delete process.env.NEXT_PUBLIC_API_URL;
+    else process.env.NEXT_PUBLIC_API_URL = previousApiUrl;
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+  }
 });

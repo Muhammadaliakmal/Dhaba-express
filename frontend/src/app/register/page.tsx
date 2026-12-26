@@ -28,14 +28,18 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-zinc-50">
-      <div className="w-full max-w-md p-8 bg-white rounded-lg shadow-sm">
-        <h1 className="text-2xl font-bold text-center mb-8">Create Account</h1>
+    <main className="auth-page flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-8">
+      <div className="auth-card w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-8">
+        <p className="mb-2 text-center text-xs font-bold uppercase tracking-[0.18em] text-amber-800">A seat at our table</p>
+        <h1 className="mb-2 text-center text-3xl font-bold tracking-tight">Create your account</h1>
+        <p className="mb-7 text-center text-sm text-zinc-600">Save time when you order and keep up with your meals.</p>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-zinc-700">Username</label>
+            <label htmlFor="register-username" className="block text-sm font-medium text-zinc-700">Username</label>
             <input
+              id="register-username"
               type="text"
+              autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               className="mt-1 block w-full px-3 py-2 border border-zinc-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -43,9 +47,11 @@ export default function RegisterPage() {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-zinc-700">Email</label>
+            <label htmlFor="register-email" className="block text-sm font-medium text-zinc-700">Email</label>
             <input
+              id="register-email"
               type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="mt-1 block w-full px-3 py-2 border border-zinc-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -53,9 +59,11 @@ export default function RegisterPage() {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-zinc-700">Password</label>
+            <label htmlFor="register-password" className="block text-sm font-medium text-zinc-700">Password</label>
             <input
+              id="register-password"
               type="password"
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="mt-1 block w-full px-3 py-2 border border-zinc-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -67,23 +75,23 @@ export default function RegisterPage() {
             </p>
           </div>
           {error && (
-            <div className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-md">{error}</div>
+            <div role="alert" className="text-sm">{error}</div>
           )}
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2 px-4 bg-blue-600 text-white rounded-md font-medium disabled:opacity-50"
+          className="w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white disabled:opacity-50"
           >
             {loading ? "Creating account..." : "Create Account"}
           </button>
         </form>
-        <p className="mt-6 text-center text-sm text-zinc-600">
+        <p className="mt-6 border-t border-zinc-100 pt-5 text-center text-sm text-zinc-600">
           Already have an account?{" "}
           <Link href="/login" className="text-blue-600 hover:text-blue-500 font-medium">
             Sign in
           </Link>
         </p>
       </div>
-    </div>
+    </main>
   );
 }

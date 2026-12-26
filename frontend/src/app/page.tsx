@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { api, messageOf, type Food, type Portion } from "@/lib/api";
-import { money, saveCart, signOut, useCart, useUser, type CartItem } from "@/lib/shop";
+import { money, saveCart, useCart, type CartItem } from "@/lib/shop";
 
 function MenuCard({ food, add }: { food: Food; add: (item: CartItem) => boolean }) {
   const [portion, setPortion] = useState<Portion>("regular");
@@ -11,10 +10,10 @@ function MenuCard({ food, add }: { food: Food; add: (item: CartItem) => boolean 
   const [feedback, setFeedback] = useState("");
 
   return (
-    <article className="rounded-xl bg-white p-5 shadow-sm border border-zinc-200">
+    <article className="menu-card rounded-xl bg-white p-5 shadow-sm border border-zinc-200">
       <div className="flex justify-between gap-3">
         <h2 className="text-lg font-semibold">{food.name}</h2>
-        <span className="font-semibold whitespace-nowrap">{money(food.price)}</span>
+        <span className="menu-price font-semibold whitespace-nowrap">{money(food.price)}</span>
       </div>
       <p className="mt-2 text-zinc-600">{food.description}</p>
       {food.is_available ? (
@@ -61,7 +60,6 @@ export default function HomePage() {
   const [category, setCategory] = useState("");
   const [error, setError] = useState("");
   const cart = useCart();
-  const user = useUser();
 
   useEffect(() => {
     let active = true;
@@ -84,42 +82,38 @@ export default function HomePage() {
 
   const visibleFoods = foods?.filter((food) => !category || food.category_id === category);
   return (
-    <main className="min-h-screen bg-zinc-50 text-zinc-900">
-      <nav className="border-b bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
-          <Link href="/" className="text-xl font-bold">Dhaba Express</Link>
-          <div className="flex flex-wrap items-center gap-4 text-sm">
-            <Link href="/reviews">Reviews</Link>
-            {user ? (
-              <>
-                {user.role === "customer" && <><Link href="/orders">My orders</Link><Link href="/support">Support</Link></>}
-                {user.role === "admin" && <Link href="/admin">Admin</Link>}
-                {user.role === "kitchen_staff" && <Link href="/kitchen">Kitchen</Link>}
-                <Link href="/notifications">Inbox</Link><Link href="/profile">Profile</Link>
-                <button onClick={signOut}>Sign out</button>
-              </>
-            ) : <><Link href="/login">Sign in</Link><Link href="/register">Sign up</Link></>}
-            <Link href="/cart" className="font-semibold text-blue-700">
-              Cart ({cart?.reduce((sum, item) => sum + item.quantity, 0) ?? 0})
-            </Link>
+    <main className="storefront min-h-screen text-zinc-900">
+      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-9">
+        <section className="storefront-hero mb-8 overflow-hidden rounded-3xl px-5 py-8 sm:px-9 sm:py-10">
+          <div className="relative z-10 max-w-2xl">
+            <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-amber-200">Made fresh, served with warmth</p>
+            <h1 className="max-w-xl text-3xl font-bold tracking-tight text-white sm:text-5xl">Your favourite dhaba, just a few taps away.</h1>
+            <p className="mt-3 max-w-lg text-sm leading-6 text-emerald-50 sm:text-base">Choose your meal, make it yours, and order for pickup.</p>
+            <a className="hero-menu-link mt-5 inline-flex rounded-full px-5 py-2.5 text-sm font-bold" href="#menu">Explore the menu <span aria-hidden="true">&darr;</span></a>
           </div>
-        </div>
-      </nav>
-      <div className="mx-auto max-w-6xl px-4 py-8">
-        <h1 className="mb-4 text-3xl font-bold">Menu</h1>
-        <label className="mb-5 block text-sm font-medium">Category
-          <select value={category} className="ml-2 rounded border border-zinc-300 bg-white p-2"
-            onChange={(event) => setCategory(event.target.value)}>
-            <option value="">All categories</option>
-            {categories.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
-          </select>
-        </label>
+        </section>
+        <section id="menu" aria-labelledby="menu-heading">
+          <div className="menu-section-heading mb-5 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-800">From our kitchen</p>
+              <h2 id="menu-heading" className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Explore the menu</h2>
+              <p className="mt-1 text-sm text-zinc-600">Pick a portion and any extras before adding a dish.</p>
+            </div>
+            <label className="grid min-w-48 gap-1 text-sm font-semibold">Filter by category
+              <select value={category} className="rounded border border-zinc-300 bg-white px-3 py-2.5"
+                onChange={(event) => setCategory(event.target.value)}>
+                <option value="">All categories</option>
+                {categories.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+              </select>
+            </label>
+          </div>
         {error && <p role="alert" className="text-red-700">{error}</p>}
         {!error && !foods && <p role="status">Loading menu…</p>}
-        {visibleFoods?.length === 0 && <p>No menu items in this category.</p>}
+        {visibleFoods?.length === 0 && <div className="empty-state"><p>No menu items in this category.</p><button type="button" onClick={() => setCategory("")}>Show all dishes</button></div>}
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {visibleFoods?.map((food) => <MenuCard key={food.id} food={food} add={add} />)}
         </div>
+        </section>
       </div>
     </main>
   );

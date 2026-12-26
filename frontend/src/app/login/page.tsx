@@ -32,14 +32,18 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-zinc-50">
-      <div className="w-full max-w-md p-8 bg-white rounded-lg shadow-sm">
-        <h1 className="text-2xl font-bold text-center mb-8">Welcome Back</h1>
+    <main className="auth-page flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-8">
+      <div className="auth-card w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-8">
+        <p className="mb-2 text-center text-xs font-bold uppercase tracking-[0.18em] text-amber-800">Welcome to Dhaba Express</p>
+        <h1 className="mb-2 text-center text-3xl font-bold tracking-tight">Welcome back</h1>
+        <p className="mb-7 text-center text-sm text-zinc-600">Sign in to continue to your account.</p>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-zinc-700">Username</label>
+            <label htmlFor="login-username" className="block text-sm font-medium text-zinc-700">Username</label>
             <input
+              id="login-username"
               type="text"
+              autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               className="mt-1 block w-full px-3 py-2 border border-zinc-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -47,9 +51,11 @@ export default function LoginPage() {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-zinc-700">Password</label>
+            <label htmlFor="login-password" className="block text-sm font-medium text-zinc-700">Password</label>
             <input
+              id="login-password"
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="mt-1 block w-full px-3 py-2 border border-zinc-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -57,7 +63,7 @@ export default function LoginPage() {
             />
           </div>
           {error && (
-            <div className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-md">{error}</div>
+            <div role="alert" className="text-sm">{error}</div>
           )}
           <button
             type="submit"
@@ -67,13 +73,13 @@ export default function LoginPage() {
             {loading ? "Signing in..." : "Sign In"}
           </button>
         </form>
-        <p className="mt-6 text-center text-sm text-zinc-600">
+        <p className="mt-6 border-t border-zinc-100 pt-5 text-center text-sm text-zinc-600">
           Don&apos;t have an account?{" "}
           <Link href="/register" className="text-blue-600 hover:text-blue-500 font-medium">
             Create account
           </Link>
         </p>
       </div>
-    </div>
+    </main>
   );
 }

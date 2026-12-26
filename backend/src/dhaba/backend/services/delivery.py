@@ -68,6 +68,8 @@ class DeliveryService:
 
     async def quote_address(self, address: str) -> dict:
         """Use the distance provider to validate an address before quoting delivery."""
+        if not settings.DELIVERY_ENABLED:
+            raise HTTPException(status_code=503, detail="Delivery is unavailable during this launch. Pickup is available.")
         if not settings.GOOGLE_MAPS_API_KEY or not settings.RESTAURANT_ADDRESS:
             raise HTTPException(status_code=503, detail="Delivery estimates are unavailable. Pickup is available.")
         params = {

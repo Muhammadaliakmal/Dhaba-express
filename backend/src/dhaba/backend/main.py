@@ -136,3 +136,13 @@ async def health():
     except SQLAlchemyError as exc:
         raise HTTPException(status_code=503, detail="Database unavailable") from exc
     return {"status": "healthy"}
+
+
+@app.get("/api/v1/config/features", tags=["configuration"])
+@app.get("/config/features", include_in_schema=False)
+async def public_feature_configuration():
+    """Expose only public launch capabilities so the storefront can fail closed."""
+    return {
+        "delivery_enabled": settings.DELIVERY_ENABLED,
+        "weather_estimates_enabled": settings.WEATHER_ESTIMATES_ENABLED,
+    }

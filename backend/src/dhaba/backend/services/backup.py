@@ -25,6 +25,7 @@ _RESTORE_LOCK = 218723
 _LIBPQ_OPTIONS = {
     "sslmode": "PGSSLMODE", "sslrootcert": "PGSSLROOTCERT",
     "sslcert": "PGSSLCERT", "sslkey": "PGSSLKEY", "channel_binding": "PGCHANNELBINDING",
+    "connect_timeout": "PGCONNECT_TIMEOUT",
 }
 
 
@@ -56,10 +57,10 @@ def _connection_info(raw_url: str, *, direct: bool = True):
         raise BackupError("Backup connection parameters include unsupported options.")
     if any(os.environ.get(name) for name in ("PGHOSTADDR", "PGSERVICE", "PGOPTIONS")):
         raise BackupError("Use explicit backup connection settings without libpq routing or session overrides.")
-    tls_defaults = {key: os.environ[name] for key, name in _LIBPQ_OPTIONS.items() if os.environ.get(name)}
+    connection_defaults = {key: os.environ[name] for key, name in _LIBPQ_OPTIONS.items() if os.environ.get(name)}
     options = {
         "host": url.host, "port": url.port or 5432, "dbname": url.database,
-        "user": url.username, "connect_timeout": 10, **tls_defaults, **url.query,
+        "user": url.username, "connect_timeout": 10, **connection_defaults, **url.query,
     }
     if url.password is not None:
         options["password"] = url.password
@@ -75,7 +76,7 @@ def _run(tool: str, args: list[str], options: dict | None = None) -> None:
     env = {name: value for name, value in os.environ.items() if not name.upper().startswith("PG")}
     if options:
         names = {"host": "PGHOST", "port": "PGPORT", "dbname": "PGDATABASE",
-                 "user": "PGUSER", "password": "PGPASSWORD", "connect_timeout": "PGCONNECT_TIMEOUT",
+                 "user": "PGUSER", "password": "PGPASSWORD",
                  **_LIBPQ_OPTIONS}
         env.update({names[key]: str(value) for key, value in options.items()})
     try:

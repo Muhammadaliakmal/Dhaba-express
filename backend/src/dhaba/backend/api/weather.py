@@ -1,6 +1,6 @@
 """Weather API routes."""
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
 from dhaba.backend.services.weather import WeatherService
 from dhaba.backend.schemas.weather import WeatherEstimateResponse
@@ -17,4 +17,7 @@ async def get_weather_estimate(lat: float | None = Query(None, ge=-90, le=90),
     API unavailable: 30-minute default + warning.
     """
     service = WeatherService()
-    return await service.get_delivery_estimate(lat=lat, lng=lng)
+    estimate = await service.get_delivery_estimate(lat=lat, lng=lng)
+    if estimate is None:
+        raise HTTPException(status_code=503, detail="Weather estimates are disabled for this launch.")
+    return estimate

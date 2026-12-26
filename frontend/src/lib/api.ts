@@ -1,6 +1,12 @@
 /** API client for connecting the frontend to the backend. */
 
-export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+export const API_BASE_URL = (configuredApiUrl || (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "")).replace(/\/$/, "");
+
+export interface PublicFeatureConfiguration {
+  delivery_enabled: boolean;
+  weather_estimates_enabled: boolean;
+}
 
 export interface User {
   id: string;
@@ -185,6 +191,7 @@ class ApiClient {
     endpoint: string,
     options: RequestInit = {},
   ): Promise<Response> {
+    if (!API_BASE_URL) throw new ApiRequestError("The backend API URL is not configured for this deployment.", 503);
     const url = `${API_BASE_URL}${endpoint}`;
     const headers = new Headers(options.headers);
     if (options.body) headers.set("Content-Type", "application/json");
@@ -305,6 +312,10 @@ class ApiClient {
 
   async trackOrder(orderId: string) {
     return this.request<TrackingStatus>(`/orders/${orderId}/track`);
+  }
+
+  async publicFeatures() {
+    return this.request<PublicFeatureConfiguration>("/config/features");
   }
 
   // Payments
