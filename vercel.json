@@ -2,11 +2,12 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
     "frontend": {
-      "root": "frontend/"
+      "root": "frontend/",
+      "framework": "nextjs"
     },
     "api": {
       "root": "backend/",
-      "framework": "fastapi",
+      "entrypoint": "main:app",
       "functions": {
         "**/*.py": {
           "maxDuration": 300
