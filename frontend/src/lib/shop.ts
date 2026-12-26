@@ -58,6 +58,13 @@ export function signOut() {
   window.dispatchEvent(new Event(storageEvent));
 }
 
+export function saveSession(session: { access_token: string; refresh_token: string; user: User }) {
+  localStorage.setItem("access_token", session.access_token);
+  localStorage.setItem("refresh_token", session.refresh_token);
+  localStorage.setItem("user", JSON.stringify(session.user));
+  window.dispatchEvent(new Event(storageEvent));
+}
+
 export function lineTotal(item: CartItem) {
   const extras = item.food.customizations ?? [];
   return item.quantity * (item.food.price + extras.filter((extra) => item.customization_ids.includes(extra.id))
