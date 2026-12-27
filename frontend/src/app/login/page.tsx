@@ -1,85 +1,118 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { api, messageOf } from "@/lib/api";
+import { saveSession } from "@/lib/shop";
+import { AuthShell } from "@/components/auth-shell";
+import { Alert, LoadingBlock, Notice } from "@/components/ui";
 
-export default function LoginPage() {
+function safeNext(value: string | null) {
+  return value && value.startsWith("/") && !value.startsWith("//") ? value : null;
+}
+
+function LoginForm() {
   const router = useRouter();
+  const params = useSearchParams();
+  const registered = params.get("registered") === "1";
+  const next = safeNext(params.get("next"));
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!username.trim() || !password) {
+      setError("Enter your username and password.");
+      return;
+    }
     setLoading(true);
     setError("");
     try {
-      const data = await api.login({ username, password });
-      if (typeof window !== "undefined") {
-        localStorage.setItem("access_token", data.access_token);
-        localStorage.setItem("refresh_token", data.refresh_token);
-        localStorage.setItem("user", JSON.stringify(data.user));
-      }
-      router.replace(data.user.role === "admin" ? "/admin" : data.user.role === "kitchen_staff" ? "/kitchen" : "/");
+      const data = await api.login({ username: username.trim(), password });
+      saveSession(data);
+      const fallback = data.user.role === "admin" ? "/admin" : data.user.role === "kitchen_staff" ? "/kitchen" : "/";
+      router.replace(next ?? fallback);
     } catch (err: unknown) {
-      setError(messageOf(err, "Login failed"));
+      setError(messageOf(err, "Login failed. Check your details and try again."));
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   return (
-    <main className="auth-page flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-8">
-      <div className="auth-card w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-8">
-        <p className="mb-2 text-center text-xs font-bold uppercase tracking-[0.18em] text-amber-800">Welcome to Dhaba Express</p>
-        <h1 className="mb-2 text-center text-3xl font-bold tracking-tight">Welcome back</h1>
-        <p className="mb-7 text-center text-sm text-zinc-600">Sign in to continue to your account.</p>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="login-username" className="block text-sm font-medium text-zinc-700">Username</label>
-            <input
-              id="login-username"
-              type="text"
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="mt-1 block w-full px-3 py-2 border border-zinc-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              required
-            />
-          </div>
-          <div>
-            <label htmlFor="login-password" className="block text-sm font-medium text-zinc-700">Password</label>
+    <AuthShell
+      eyebrow="Welcome back"
+      title="Sign in to your account"
+      subtitle="Track orders, reorder your favourites, and pick up right where you left off."
+    >
+      {registered && !error && (
+        <div className="mb-4"><Notice>Account created. Sign in to start ordering.</Notice></div>
+      )}
+      {next && !error && (
+        <div className="mb-4"><Notice tone="amber">Sign in to continue to the page you were opening.</Notice></div>
+      )}
+      <form onSubmit={handleSubmit}>
+        <div>
+          <label className="label" htmlFor="login-username">Username</label>
+          <input
+            id="login-username"
+            name="username"
+            type="text"
+            autoComplete="username"
+            autoFocus
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+            required
+            maxLength={50}
+            className="mt-1"
+          />
+        </div>
+        <div>
+          <label className="label" htmlFor="login-password">Password</label>
+          <div className="password-wrap mt-1">
             <input
               id="login-password"
-              type="password"
+              name="password"
+              type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 block w-full px-3 py-2 border border-zinc-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              onChange={(event) => setPassword(event.target.value)}
               required
+              maxLength={128}
             />
+            <button
+              type="button"
+              className="password-toggle"
+              aria-pressed={showPassword}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              onClick={() => setShowPassword((value) => !value)}
+            >
+              {showPassword ? "Hide" : "Show"}
+            </button>
           </div>
-          {error && (
-            <div role="alert" className="text-sm">{error}</div>
-          )}
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-2 px-4 bg-blue-600 text-white rounded-md font-medium disabled:opacity-50"
-          >
-            {loading ? "Signing in..." : "Sign In"}
-          </button>
-        </form>
-        <p className="mt-6 border-t border-zinc-100 pt-5 text-center text-sm text-zinc-600">
-          Don&apos;t have an account?{" "}
-          <Link href="/register" className="text-blue-600 hover:text-blue-500 font-medium">
-            Create account
-          </Link>
-        </p>
-      </div>
-    </main>
+        </div>
+        {error && <Alert>{error}</Alert>}
+        <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={loading}>
+          {loading ? <><span className="spinner" aria-hidden="true" /> Signing in…</> : "Sign in"}
+        </button>
+      </form>
+      <p className="auth-foot">
+        New to Dhaba Express?{" "}
+        <Link className="link" href={next ? `/register?next=${encodeURIComponent(next)}` : "/register"}>Create an account</Link>
+      </p>
+      <p className="mt-3 text-center text-xs text-muted">Kitchen staff and administrators sign in here too.</p>
+    </AuthShell>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<main className="auth-page"><LoadingBlock label="Loading sign in…" /></main>}>
+      <LoginForm />
+    </Suspense>
   );
 }

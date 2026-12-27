@@ -1,51 +1,29 @@
-# Dependencies
-.venv/
-env/
-venv/
-
-# PyCache
+# Python
 __pycache__/
-*.py[coc]
-*__pycache__/
-
-# Database
-*.db
-*.sqlite3
-*.sqlite
-
-# Logs
-*.log
-
-# Reports
-report.json
-
-# Environment variables
+*.py[cod]
+*.pyo
+*.pdb
 .env
 .env.*
 !.env.example
-.secrets/
-*.pem
-*.key
-*.pfx
+!**/.env.example
+.venv/
+venv/
 
-# Next.js
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Lockfiles / build artifacts
+uv.lock
+poetry.lock
+Pipfile.lock
+tsconfig.tsbuildinfo
 .next/
-out/
+dist/
+build/
 
-# npm/yarn/pnpm node_modules/
-node_modules/
-package-lock.json
-yarn.lock
-pnpm-lockfile
-
-# FastAPI / Python
-*.pyc
-__pycache__/
-.pytest_cache/
-*.tsbuildinfo
-/build/
-/dist/
-.cache/
-!frontend/package-lock.json
-
-# Documentation (keep docs tracked, but ignore build outputs)
+# OS
+.DS_Store
+Thumbs.db

@@ -3,8 +3,31 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { api, messageOf, type Fulfillment, type OrderInput, type OrderTotals, type PaymentMethod } from "@/lib/api";
-import { money, saveCart, useCart, useUser } from "@/lib/shop";
+import {
+  api, messageOf, type Fulfillment, type OrderInput, type OrderTotals, type PaymentMethod,
+} from "@/lib/api";
+import { portionLabel } from "@/lib/format";
+import { lineTotal, money, saveCart, useCart, useUser } from "@/lib/shop";
+import { Alert, AppIcon, EmptyState, LoadingBlock, Notice, PageHeader, type IconName } from "@/components/ui";
+
+type Quote = OrderTotals & { customization_cents: number };
+
+const FULFILLMENT_OPTIONS: Array<{
+  value: Fulfillment; icon: IconName; title: string; desc: string;
+}> = [
+  { value: "pickup", icon: "receipt", title: "Pickup", desc: "Collect from the counter when your order is ready." },
+  { value: "delivery", icon: "dish", title: "Delivery", desc: "We bring it to your door. Fee depends on distance." },
+];
+
+const PICKUP_METHODS: Array<{ value: PaymentMethod; icon: IconName; title: string; desc: string }> = [
+  { value: "pickup", icon: "cash", title: "Cash at pickup", desc: "Pay the full amount at the counter when you collect." },
+  { value: "advance_deposit", icon: "grid", title: "Advance cash deposit", desc: "Deposit cash at the restaurant before pickup." },
+];
+
+const DELIVERY_METHODS: Array<{ value: PaymentMethod; icon: IconName; title: string; desc: string }> = [
+  { value: "cod", icon: "cash", title: "Cash on delivery", desc: "Pay the rider in cash when your order arrives." },
+  { value: "advance_deposit", icon: "grid", title: "Advance cash deposit", desc: "Deposit cash at the restaurant before delivery." },
+];
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -13,7 +36,7 @@ export default function CheckoutPage() {
   const [fulfillment, setFulfillment] = useState<Fulfillment>("pickup");
   const [address, setAddress] = useState("");
   const [method, setMethod] = useState<PaymentMethod>("pickup");
-  const [quote, setQuote] = useState<{ request: string; totals: OrderTotals & { customization_cents: number } } | null>(null);
+  const [quote, setQuote] = useState<{ request: string; totals: Quote } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [deliveryEnabled, setDeliveryEnabled] = useState(false);
@@ -31,11 +54,50 @@ export default function CheckoutPage() {
     return () => { active = false; };
   }, []);
 
-  if (user === undefined || !cart) return <p className="p-5" role="status">Loading checkout…</p>;
-  if (!user || user.role !== "customer") {
-    return <main className="p-5"><Link href="/login" className="text-blue-700">Sign in as a customer to check out</Link></main>;
+  if (user === undefined || !cart) {
+    return (
+      <main className="page-shell">
+        <PageHeader eyebrow="Almost there" title="Checkout" back={{ href: "/cart", label: "Back to bag" }} />
+        <LoadingBlock label="Loading checkout…" />
+      </main>
+    );
   }
-  if (cart.length === 0) return <main className="p-5">Your cart is empty. <Link href="/" className="text-blue-700">Browse the menu</Link></main>;
+
+  if (!user || user.role !== "customer") {
+    return (
+      <main className="page-shell page-shell-narrow">
+        <PageHeader eyebrow="Almost there" title="Checkout" back={{ href: "/cart", label: "Back to bag" }} />
+        <div className="panel">
+          <EmptyState icon="dish" title="A customer account is needed to place an order">
+            <p>
+              {user
+                ? "You are signed in with a staff account. Sign out from the header, then sign in as a customer (or create a new account) to continue."
+                : "Sign in or create a free account to place your order. Your bag stays saved on this device."}
+            </p>
+            <div className="mt-2 flex flex-wrap justify-center gap-2">
+              {!user && <Link className="btn btn-primary" href="/login?next=/checkout">Sign in</Link>}
+              {!user && <Link className="btn btn-secondary" href="/register">Create account</Link>}
+              <Link className="btn btn-ghost" href="/cart">Back to bag</Link>
+            </div>
+          </EmptyState>
+        </div>
+      </main>
+    );
+  }
+
+  if (cart.length === 0) {
+    return (
+      <main className="page-shell page-shell-narrow">
+        <PageHeader eyebrow="Almost there" title="Checkout" back={{ href: "/cart", label: "Back to bag" }} />
+        <div className="panel">
+          <EmptyState icon="dish" title="Your bag is empty">
+            <p>Add a dish from the menu before heading to checkout.</p>
+            <Link className="btn btn-primary" href="/">Browse the menu</Link>
+          </EmptyState>
+        </div>
+      </main>
+    );
+  }
 
   const input: OrderInput = {
     items: cart.map(({ food, quantity, portion_size, customization_ids }) =>
@@ -46,6 +108,14 @@ export default function CheckoutPage() {
   };
   const request = JSON.stringify(input);
   const totals = quote?.request === request ? quote.totals : null;
+  const bagSubtotal = cart.reduce((sum, item) => sum + lineTotal(item), 0);
+  const paymentOptions = fulfillment === "pickup" ? PICKUP_METHODS : DELIVERY_METHODS;
+
+  function chooseFulfillment(next: Fulfillment) {
+    setFulfillment(next);
+    setMethod(next === "pickup" ? "pickup" : "cod");
+    setError("");
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -53,7 +123,8 @@ export default function CheckoutPage() {
     setBusy(true);
     try {
       if (!totals) {
-        setQuote({ request, totals: await api.quoteOrder(input) });
+        const confirmed = await api.quoteOrder(input);
+        setQuote({ request, totals: confirmed });
       } else {
         const order = await api.createOrder({ ...input, expected_total_cents: totals.total_cents });
         saveCart([]);
@@ -68,43 +139,145 @@ export default function CheckoutPage() {
   }
 
   return (
-    <main className="mx-auto max-w-xl p-5 text-zinc-900">
-      <Link href="/cart" className="text-blue-700">Back to cart</Link>
-      <h1 className="my-4 text-3xl font-bold">Checkout</h1>
-      <form onSubmit={submit} className="space-y-4 rounded-lg border border-zinc-200 bg-white p-5">
-        <fieldset disabled={busy} className="grid gap-4">
-          <label className="grid gap-1">Fulfillment
-            <select className="rounded border p-2" value={fulfillment} onChange={(event) => {
-              const selected = event.target.value as Fulfillment;
-              setFulfillment(selected);
-              setMethod(selected === "pickup" ? "pickup" : "cod");
-            }}>
-              <option value="pickup">Pickup</option>
-              {deliveryEnabled && <option value="delivery">Delivery</option>}
-            </select>
-          </label>
-          {!featuresReady && <p role="status" className="text-sm text-zinc-600">Checking available fulfillment optionsâ€¦</p>}
-          {featuresReady && !deliveryEnabled && <p className="text-sm text-amber-800">Delivery is unavailable for this launch. Pickup is available.</p>}
-          {deliveryEnabled && fulfillment === "delivery" && <label className="grid gap-1">Delivery address
-            <input required maxLength={500} autoComplete="street-address" className="rounded border p-2"
-              value={address} onChange={(event) => setAddress(event.target.value)} />
-          </label>}
-          <label className="grid gap-1">Cash payment method
-            <select className="rounded border p-2" value={method} onChange={(event) => setMethod(event.target.value as PaymentMethod)}>
-              {fulfillment === "pickup" ? <option value="pickup">Cash at pickup</option> : <option value="cod">Cash on delivery</option>}
-              <option value="advance_deposit">Advance cash deposit at the restaurant</option>
-            </select>
-          </label>
+    <main className="page-shell">
+      <PageHeader
+        eyebrow="Almost there"
+        title="Checkout"
+        subtitle="Choose how you would like to receive your order and how you will pay. You will confirm the final total before the order is placed."
+        back={{ href: "/cart", label: "Back to bag" }}
+      />
+
+      <form onSubmit={submit} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <fieldset disabled={busy} className="m-0 grid min-w-0 gap-5 border-0 p-0">
+          <section className="panel" aria-labelledby="fulfillment-heading">
+            <h2 id="fulfillment-heading" className="panel-title"><span className="step-num" aria-hidden="true">1</span> How would you like your order?</h2>
+            <div className="choice-grid" role="radiogroup" aria-labelledby="fulfillment-heading">
+              {FULFILLMENT_OPTIONS.map((option) => {
+                const disabled = option.value === "delivery" && (!featuresReady || !deliveryEnabled);
+                return (
+                  <label className="choice-card" key={option.value}>
+                    <input
+                      type="radio"
+                      name="fulfillment"
+                      value={option.value}
+                      checked={fulfillment === option.value}
+                      disabled={disabled}
+                      onChange={() => chooseFulfillment(option.value)}
+                    />
+                    <span className="choice-icon" aria-hidden="true"><AppIcon name={option.icon} /></span>
+                    <span>
+                      <span className="choice-title">{option.title}</span>
+                      <span className="choice-desc">{option.desc}</span>
+                    </span>
+                    <span className="choice-check" aria-hidden="true">✓</span>
+                  </label>
+                );
+              })}
+            </div>
+            {!featuresReady && (
+              <p role="status" className="loading-row mt-3"><span className="spinner" aria-hidden="true" />Checking available fulfillment options…</p>
+            )}
+            {featuresReady && !deliveryEnabled && (
+              <p className="field-hint mt-3">Delivery is unavailable for this launch — pickup is available.</p>
+            )}
+            {featuresReady && deliveryEnabled && fulfillment === "delivery" && (
+              <div className="mt-4">
+                <label className="label" htmlFor="delivery-address">Delivery address</label>
+                <input
+                  id="delivery-address"
+                  required
+                  maxLength={500}
+                  autoComplete="street-address"
+                  placeholder="House, street, area, landmark"
+                  className="mt-1"
+                  value={address}
+                  onChange={(event) => setAddress(event.target.value)}
+                />
+                <p className="field-hint mt-1">The delivery fee is worked out from the distance to this address.</p>
+              </div>
+            )}
+          </section>
+
+          <section className="panel" aria-labelledby="payment-heading">
+            <h2 id="payment-heading" className="panel-title"><span className="step-num" aria-hidden="true">2</span> How will you pay?</h2>
+            <div className="choice-grid" role="radiogroup" aria-labelledby="payment-heading">
+              {paymentOptions.map((option) => (
+                <label className="choice-card" key={option.value}>
+                  <input
+                    type="radio"
+                    name="payment"
+                    value={option.value}
+                    checked={method === option.value}
+                    onChange={() => setMethod(option.value)}
+                  />
+                    <span className="choice-icon" aria-hidden="true"><AppIcon name={option.icon} /></span>
+                  <span>
+                    <span className="choice-title">{option.title}</span>
+                    <span className="choice-desc">{option.desc}</span>
+                  </span>
+                  <span className="choice-check" aria-hidden="true">✓</span>
+                </label>
+              ))}
+            </div>
+            <p className="field-hint mt-3">Dhaba Express accepts cash only right now. Staff confirm every cash payment at handover.</p>
+          </section>
         </fieldset>
-        {totals && <dl className="space-y-2 border-y py-3">
-          {([["Dishes", totals.subtotal_cents - totals.customization_cents], ["Customizations", totals.customization_cents], ["Tax", totals.tax_cents],
-            ["Delivery fee", totals.delivery_fee_cents], ["Total", totals.total_cents]] as const)
-            .map(([label, amount]) => <div key={label} className="flex justify-between"><dt>{label}</dt><dd>{money(amount)}</dd></div>)}
-        </dl>}
-        {error && <p role="alert" className="text-red-700">{error}</p>}
-        <button type="submit" disabled={busy} className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-60">
-          {busy ? "Please wait…" : totals ? "Place order" : "Review order total"}
-        </button>
+
+        <aside className="panel lg:sticky lg:top-24" aria-label="Order summary">
+          <h2 className="panel-title">Order summary</h2>
+          <ul className="summary-mini-list">
+            {cart.map((item, index) => (
+              <li key={`${item.food.id}-${index}`}>
+                <span>
+                  <span className="mini-qty">{item.quantity}×</span> {item.food.name}
+                  <span className="block text-xs text-muted">
+                    {portionLabel(item.portion_size)} portion
+                    {(item.food.customizations ?? []).some((option) => item.customization_ids.includes(option.id))
+                      ? ` · ${(item.food.customizations ?? []).filter((option) => item.customization_ids.includes(option.id)).map((option) => option.name).join(", ")}`
+                      : ""}
+                  </span>
+                </span>
+                <span className="whitespace-nowrap">{money(lineTotal(item))}</span>
+              </li>
+            ))}
+          </ul>
+
+          {totals ? (
+            <dl className="m-0">
+              <div className="summary-row"><dt>Dishes</dt><dd>{money(totals.subtotal_cents - totals.customization_cents)}</dd></div>
+              <div className="summary-row"><dt>Customizations</dt><dd>{money(totals.customization_cents)}</dd></div>
+              <div className="summary-row"><dt>Tax</dt><dd>{money(totals.tax_cents)}</dd></div>
+              <div className="summary-row"><dt>Delivery fee</dt><dd>{totals.delivery_fee_cents > 0 ? money(totals.delivery_fee_cents) : "None"}</dd></div>
+              <div className="summary-row total"><dt>Total</dt><dd>{money(totals.total_cents)}</dd></div>
+            </dl>
+          ) : (
+            <>
+              <div className="summary-row">
+                <span>Bag subtotal</span>
+                <span>{money(bagSubtotal)}</span>
+              </div>
+              <p className="field-hint mt-1">Tax and any delivery fee are added once you review the total.</p>
+            </>
+          )}
+
+          {error && <div className="mt-4"><Alert>{error}</Alert></div>}
+          {totals && !error && (
+            <div className="mt-4"><Notice>Total confirmed for {fulfillment === "pickup" ? "pickup" : "delivery"}. Place your order when ready.</Notice></div>
+          )}
+
+          <button type="submit" className="btn btn-primary btn-lg btn-block mt-4" disabled={busy}>
+            {busy
+              ? <><span className="spinner" aria-hidden="true" /> Please wait…</>
+              : totals ? <>Place order · {money(totals.total_cents)}</> : <>Review order total →</>}
+          </button>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <Link className="link text-sm" href="/cart">Edit bag</Link>
+            <Link className="link-quiet text-sm" href="/support">Need help?</Link>
+          </div>
+          {totals && (
+            <p className="field-hint mt-2">Changing your options or bag recalculates the total before the order can be placed.</p>
+          )}
+        </aside>
       </form>
     </main>
   );
