@@ -181,9 +181,7 @@ export default function OrdersPage() {
               <article className="panel order-card" key={order.id}>
                 <div className="order-head">
                   <div>
-                    <p className="order-id">
-                  <Link className="btn btn-secondary btn-sm" href={`/tracking/${order.id}`}><AppIcon name="receipt" />Track order</Link>
-                    </p>
+                    <p className="order-id">Order #{order.id.slice(0, 8)}</p>
                     <div className="order-meta">
                       <StatusBadge tone={orderStatusTone(order.status)}>{statusLabel(order.status)}</StatusBadge>
                       <span>{formatDateTime(order.created_at)}</span>
@@ -251,7 +249,7 @@ export default function OrdersPage() {
                       Cancel order
                     </button>
                   )}
-                  <span className="order-total">{money(order.total_cents)}</span>
+                  <span className="order-total"><span className="order-total-label">Order total</span>{money(order.total_cents)}</span>
                 </div>
               </article>
             );

@@ -141,7 +141,7 @@ export default function ProfilePage() {
           {shown.role === "customer" && (
             <div className="detail-item">
               <dt>Payments</dt>
-              <dd>Cash at pickup or delivery</dd>
+              <dd>Cash on pickup</dd>
             </div>
           )}
         </dl>

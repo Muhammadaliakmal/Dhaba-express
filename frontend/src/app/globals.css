@@ -1123,7 +1123,8 @@ input[type="file"] { padding: 0.45rem; }
 .order-item-name { font-weight: 650; color: var(--ink); }
 .order-item-opts { color: var(--muted); font-size: 0.78rem; }
 .order-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding-top: 0.65rem; border-top: 1px dashed var(--line); }
-.order-total { margin-left: auto; color: var(--ink); font-weight: 800; }
+.order-total { display: inline-flex; align-items: baseline; gap: 0.45rem; margin-left: auto; color: var(--ink); font-size: 1rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.order-total-label { color: var(--muted); font-size: 0.76rem; font-weight: 650; }
 
 /* ---------------------------------------------------------------------------
    Kitchen board
