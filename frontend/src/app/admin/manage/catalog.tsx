@@ -312,8 +312,8 @@ export function InventoryPanel({ mode }: { mode: "inventory" | "recipes" }) {
 function StockFields({ ingredient }: { ingredient?: Ingredient }) {
   return (
     <>
-      <Field label="Current stock"><input className={inputClass} name="stock" type="number" min="0" step="any" required defaultValue={ingredient?.current_stock ?? 0} /></Field>
-      <Field label="Minimum stock"><input className={inputClass} name="minimum" type="number" min="0" step="any" required defaultValue={ingredient?.minimum_stock ?? 0} /></Field>
+      <Field label="Current stock"><input className={inputClass} name="stock" type="number" min="0" step="1" required defaultValue={ingredient?.current_stock ?? 0} /></Field>
+      <Field label="Minimum stock"><input className={inputClass} name="minimum" type="number" min="0" step="1" required defaultValue={ingredient?.minimum_stock ?? 0} /></Field>
       <label className="check-row"><input name="active" type="checkbox" defaultChecked={ingredient?.is_active ?? true} />Active</label>
     </>
   );
@@ -370,7 +370,7 @@ function RecipeForm({ initial, ingredients, busy, save }: {
                 className={inputClass}
                 type="number"
                 min={minimum}
-                step="any"
+                step="1"
                 required
                 value={row[key]}
                 onChange={(event) => update(index, { [key]: Number(event.target.value) })}

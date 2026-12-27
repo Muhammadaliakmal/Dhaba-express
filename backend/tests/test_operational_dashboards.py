@@ -50,6 +50,39 @@ async def test_portal_login_and_dashboard_permissions(client, restaurant):
         assert (await client.get(path)).status_code == 401
 
 
+async def test_admin_creates_and_reloads_catalog_and_stock(client, restaurant):
+    admin = auth((await login(client, "admin"))["access_token"])
+    category = await client.post("/admin/menu/categories", headers=admin, json={"name": "Sides"})
+    assert category.status_code == 201, category.text
+    assert category.json()["foods"] == []
+    dish = await client.post("/admin/menu/foods", headers=admin, json={
+        "category_id": category.json()["id"], "name": "Rice", "price": 1000, "cook_seconds": 60,
+    })
+    assert dish.status_code == 201, dish.text
+    dish_id = dish.json()["id"]
+    extra = await client.post(f"/admin/menu/foods/{dish_id}/customizations", headers=admin,
+                              json={"name": "Chili", "price_delta": 100})
+    assert extra.status_code == 201, extra.text
+    updated = await client.put(f"/admin/menu/foods/{dish_id}", headers=admin, json={"price": 1100})
+    assert updated.status_code == 200, updated.text
+    stored = (await client.get(f"/menu/foods/{dish_id}")).json()
+    assert stored["name"] == "Rice" and stored["price"] == 1100
+    assert stored["customizations"][0]["id"] == extra.json()["id"]
+
+    ingredient = await client.post("/admin/ingredients", headers=admin, json={
+        "name": "Dry rice", "unit": "g", "current_stock": 200, "minimum_stock": 50,
+    })
+    assert ingredient.status_code == 201, ingredient.text
+    ingredient_id = ingredient.json()["id"]
+    stock = await client.put(f"/admin/ingredients/{ingredient_id}", headers=admin, json={"current_stock": 80})
+    assert stock.status_code == 200 and stock.json()["current_stock"] == 80
+    recipe = await client.put(f"/admin/recipes/{dish_id}", headers=admin, json={"recipes": [{
+        "ingredient_id": ingredient_id, "base_quantity": 40, "adjust_per_portion": 10, "adjust_per_customization": 5,
+    }]})
+    assert recipe.status_code == 200, recipe.text
+    assert (await client.get(f"/admin/recipes/{dish_id}", headers=admin)).json()[0]["base_quantity"] == 40
+
+
 async def test_assign_pickup_preserve_fulfillment_authority_and_record_cash(client, restaurant, setup_test_database):
     food, option, _ = restaurant
     admin = auth((await login(client, "admin"))["access_token"])

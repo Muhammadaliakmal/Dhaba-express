@@ -20,9 +20,9 @@
 
 ## Verification evidence
 
-- Backend regression · `pytest -p no:cacheprovider -q -rs --tb=short` passed 82 tests and skipped five. The guarded PostgreSQL test URL was unset inside the test process. The suite ran against isolated SQLite. Four PostgreSQL cases and one PostgreSQL backup/recovery drill were skipped. The local TCP WebSocket test ran.
+- Backend regression · `pytest -p no:cacheprovider -q -rs --tb=short` passed 83 tests and skipped five. The guarded PostgreSQL test URL was set to an empty string inside the test process. The suite ran against isolated SQLite. Four PostgreSQL cases and one PostgreSQL backup/recovery drill were skipped. The local TCP WebSocket test ran.
 - Frontend · `npm test` passed all five session tests. ESLint and `next build` passed, including the TypeScript check and all dashboard routes.
-- Browser · Headless Chrome at 1440, 820 and 390 CSS pixels, using the built frontend and an isolated FastAPI server. All 26 dashboard content routes loaded at all three widths. The login pages were exercised in role sign-ins and access checks. The browser run checked for horizontal overflow and uncaught JavaScript errors. It exercised database-backed order, queue, task, cash, and settings workflows.
+- Browser · Headless Chrome at 1440, 820 and 390 CSS pixels, using the built frontend and an isolated FastAPI server. All 26 dashboard content routes loaded at all three widths. The login pages were exercised in role sign-ins and access checks. The browser run checked for horizontal overflow and uncaught JavaScript errors. It exercised database-backed category creation, pricing, support replies, tax settings, review moderation, reporting, order handoff, queue state, staff assignments, and cash receipts. Category creation initially failed during API response serialization. The corrected endpoint was re-tested in the browser and covered by an API regression.
 - Migration · Alembic generated the PostgreSQL upgrade SQL from `7e25d2714bf0` to `ab891fe123c1`. Live PostgreSQL execution was outside this pass. The migration adds `staff` and the operational task table while retaining existing kitchen and customer accounts.
 
 ## Open items and operational boundaries

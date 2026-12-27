@@ -29,7 +29,7 @@ class CategoryRepository:
     async def create(self, category: Category) -> Category:
         self.db.add(category)
         await self.db.flush()
-        await self.db.refresh(category)
+        await self.db.refresh(category, attribute_names=["foods"])
         return category
 
     async def get_by_id(self, category_id: UUID) -> Category | None:
