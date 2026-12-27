@@ -89,7 +89,7 @@ function AssignmentsPanel() {
       .then((saved) => { if (saved) form.reset(); });
   }
 
-  return <div className="grid gap-5">
+  return <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
     <Feedback {...panel} loading={!panel.data} />
     {panel.data && <>
       <section className="panel">

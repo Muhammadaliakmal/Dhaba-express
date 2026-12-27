@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 from math import ceil
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, JSON, String
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, JSON, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -35,8 +35,11 @@ class Order(TimestampMixin, UUIDMixin, Base):
     ingredients_restored: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     ingredient_reservation: Mapped[dict[str, int] | None] = mapped_column(JSON, nullable=True)
     tax_basis_points: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    checkout_key: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    checkout_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     __table_args__ = (
+        UniqueConstraint("user_id", "checkout_key", name="uq_orders_user_checkout_key"),
         CheckConstraint(
             "total_cents >= subtotal_cents + tax_cents + delivery_fee_cents",
             name="check_total_covers_components",

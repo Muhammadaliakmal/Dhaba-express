@@ -284,7 +284,7 @@ function ReviewForm({ orderId, busy, onSubmit }: {
             const id = `rating-${orderId}-${value}`;
             return (
               <span className="star-item" key={value}>
-                <input id={id} type="radio" name={`rating-${orderId}`} value={value} defaultChecked={value === 5} />
+                <input id={id} type="radio" name="rating" value={value} defaultChecked={value === 5} />
                 <label htmlFor={id}>
                   <span aria-hidden="true">★</span>
                   <span className="sr-only">{value} star{value === 1 ? "" : "s"}</span>

@@ -68,8 +68,10 @@ async def test_wire_tracking_auth_live_update_reconnect_and_cleanup(restaurant, 
         async with AsyncClient(base_url=f"http://{address[0]}:{address[1]}", trust_env=False) as client:
             owner = (await login(client, "customer"))["access_token"]
             other = (await login(client, "other"))["access_token"]
-            admin = auth((await login(client, "admin"))["access_token"])
-            staff = auth((await login(client, "kitchen"))["access_token"])
+            admin_token = (await login(client, "admin"))["access_token"]
+            kitchen_token = (await login(client, "kitchen"))["access_token"]
+            admin = auth(admin_token)
+            staff = auth(kitchen_token)
             response = await client.post("/orders", headers=auth(owner), json=cart(restaurant[0], restaurant[1]))
             assert response.status_code == 201, response.text
             order_id = response.json()["id"]
@@ -77,7 +79,10 @@ async def test_wire_tracking_auth_live_update_reconnect_and_cleanup(restaurant, 
             assert payment.status_code == 200, payment.text
             payment_id = payment.json()["id"]
             path = f"/ws/orders/{order_id}"
-            for token, origin in ((None, allowed_origin), (other, allowed_origin), (owner, "https://unexpected.example")):
+            for token, origin in (
+                (None, allowed_origin), (other, allowed_origin), (admin_token, allowed_origin),
+                (kitchen_token, allowed_origin), (owner, "https://unexpected.example"),
+            ):
                 async with connect(path, token, origin) as (_, _, stream):
                     denied = await anext(stream)
                     assert isinstance(denied, RejectConnection)

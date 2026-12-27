@@ -9,6 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from pytest_asyncio import is_async_test
 from alembic import command
 from alembic.config import Config
 from dotenv import dotenv_values
@@ -89,7 +90,11 @@ def postgresql_url(pytestconfig):
 
 
 @pytest.fixture(autouse=True)
-async def setup_test_database(postgresql_url, monkeypatch):
+async def setup_test_database(postgresql_url, monkeypatch, request):
+    if not is_async_test(request.node):
+        # Synchronous unit tests and the independent recovery drill own their setup.
+        yield
+        return
     limiter.reset()
     schema = None
     schema_created = False

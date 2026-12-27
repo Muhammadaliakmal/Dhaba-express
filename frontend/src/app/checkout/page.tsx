@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  api, messageOf, type Fulfillment, type OrderInput, type OrderTotals, type PaymentMethod,
+  api, isTemporaryApiFailure, messageOf, type Fulfillment, type OrderInput, type OrderTotals, type PaymentMethod,
 } from "@/lib/api";
 import { portionLabel } from "@/lib/format";
 import { lineTotal, money, saveCart, useCart, useUser } from "@/lib/shop";
@@ -38,6 +38,8 @@ export default function CheckoutPage() {
   const [method, setMethod] = useState<PaymentMethod>("pickup");
   const [quote, setQuote] = useState<{ request: string; totals: Quote } | null>(null);
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  const attempt = useRef<{ userId: string; request: string; key: string } | null>(null);
   const [error, setError] = useState("");
   const [deliveryEnabled, setDeliveryEnabled] = useState(false);
   const [featuresReady, setFeaturesReady] = useState(false);
@@ -119,6 +121,8 @@ export default function CheckoutPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting.current || !user) return;
+    submitting.current = true;
     setError("");
     setBusy(true);
     try {
@@ -126,14 +130,19 @@ export default function CheckoutPage() {
         const confirmed = await api.quoteOrder(input);
         setQuote({ request, totals: confirmed });
       } else {
-        const order = await api.createOrder({ ...input, expected_total_cents: totals.total_cents });
+        if (attempt.current?.userId !== user.id || attempt.current.request !== request) {
+          attempt.current = { userId: user.id, request, key: crypto.randomUUID() };
+        }
+        const order = await api.createOrder({ ...input, expected_total_cents: totals.total_cents }, attempt.current.key);
+        attempt.current = null;
         saveCart([]);
         router.push(`/tracking/${order.id}`);
       }
     } catch (err: unknown) {
-      setQuote(null);
+      if (!isTemporaryApiFailure(err)) setQuote(null);
       setError(messageOf(err, "Checkout failed."));
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }

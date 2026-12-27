@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     BACKUP_DATABASE_URL: SecretStr | None = None
     BACKUP_RESTORE_DATABASE_URL: SecretStr | None = None
     BACKUP_TIMEOUT_SECONDS: int = Field(default=900, ge=15, le=3600)
+    BACKUP_RETENTION_DAYS: int | None = Field(default=None, ge=1, le=3650)
 
     # Security
     SECRET_KEY: SecretStr = Field(min_length=32)

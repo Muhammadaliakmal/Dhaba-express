@@ -4,7 +4,8 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, Annotated
 
-from jose import JWTError, jwt
+import jwt
+from jwt import InvalidTokenError
 from argon2 import PasswordHasher
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
@@ -59,12 +60,12 @@ def decode_token(token: str, token_type: str = "access") -> dict[str, Any]:
         payload = jwt.decode(
             token, settings.SECRET_KEY.get_secret_value(), algorithms=[settings.ALGORITHM],
             issuer=settings.JWT_ISSUER, audience=settings.JWT_AUDIENCE,
-            options={"require_exp": True, "require_sub": True, "require_iss": True, "require_aud": True},
+            options={"require": ["exp", "sub", "iss", "aud"]},
         )
         if payload.get("type") != token_type or not payload["sub"]:
-            raise JWTError("Invalid token purpose or subject")
+            raise InvalidTokenError("Invalid token purpose or subject")
         return payload
-    except (JWTError, ValueError) as exc:
+    except (InvalidTokenError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication credentials",

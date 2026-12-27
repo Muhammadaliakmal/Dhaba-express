@@ -7,7 +7,7 @@ from uuid import UUID
 
 import psycopg
 
-from dhaba.backend.services.backup import BackupError, create_backup, restore_backup
+from dhaba.backend.services.backup import BackupError, create_backup, prune_expired_backups, restore_backup
 
 
 def main() -> int:
@@ -32,6 +32,13 @@ def main() -> int:
         logging.info("PostgreSQL restore verified record counts. Backup ID %s, database %s", result["id"], result["database"])
     else:
         logging.info("PostgreSQL backup completed. Backup ID %s, bytes %s", result["id"], result["size_bytes"])
+        try:
+            removed = prune_expired_backups(UUID(result["id"]))
+        except (BackupError, OSError):
+            logging.error("PostgreSQL backup retention failed. Backup ID %s", result["id"])
+            return 1
+        if removed:
+            logging.info("PostgreSQL backup retention removed %s expired archives.", removed)
     return 0
 
 

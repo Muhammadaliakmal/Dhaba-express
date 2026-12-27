@@ -6,7 +6,7 @@ import logging
 import os
 import re
 import subprocess
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from shutil import which
 from tempfile import TemporaryDirectory
@@ -34,6 +34,8 @@ class BackupError(RuntimeError):
 
 
 def _directory() -> Path:
+    if os.environ.get("VERCEL") == "1" or os.environ.get("VERCEL_ENV"):
+        raise BackupError("The Vercel backup worker and durable storage are not configured.")
     if not settings.BACKUP_DIRECTORY:
         raise BackupError("Backup storage is not configured.")
     directory = Path(settings.BACKUP_DIRECTORY)
@@ -171,6 +173,37 @@ def list_backups() -> list[dict]:
         except (ValueError, BackupError, OSError):
             logger.warning("Incomplete or invalid backup entry was skipped")
     return sorted(backups, key=lambda backup: backup["created_at"], reverse=True)
+
+
+def prune_expired_backups(verified_backup_id: UUID) -> int:
+    """Apply the backup host's retention policy after verifying a newly written archive."""
+    if settings.BACKUP_RETENTION_DAYS is None:
+        return 0
+    directory = _directory()
+    newest = _read_manifest(directory, verified_backup_id)
+    archive = _archive_path(directory, verified_backup_id, newest["size_bytes"])
+    if _digest(archive) != newest["sha256"]:
+        raise BackupError("New backup archive integrity check failed. Retention was not applied.")
+    _run("pg_restore", ["--list", str(archive)])
+    cutoff = datetime.fromisoformat(newest["created_at"]) - timedelta(days=settings.BACKUP_RETENTION_DAYS)
+    removed = 0
+    for entry in directory.glob("*.json"):
+        try:
+            backup_id = UUID(entry.stem)
+            if entry.name != f"{backup_id}.json":
+                continue
+            metadata = _read_manifest(directory, backup_id)
+        except (ValueError, BackupError):
+            continue
+        if metadata["database"] != newest["database"] or datetime.fromisoformat(metadata["created_at"]) >= cutoff:
+            continue
+        expired = directory / f"{backup_id}.dump"
+        if expired.is_symlink():
+            continue
+        expired.unlink(missing_ok=True)
+        entry.unlink(missing_ok=True)
+        removed += 1
+    return removed
 
 
 def restore_backup(backup_id: UUID, confirmation: str) -> dict:

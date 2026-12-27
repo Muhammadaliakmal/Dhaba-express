@@ -28,10 +28,10 @@ class NotificationResponse(BaseModel):
 
     @field_validator("created_at", "read_at")
     @classmethod
-    def assume_utc_for_naive_database_values(cls, value: datetime | None):
+    def normalize_timestamp(cls, value: datetime | None):
         if value is not None and value.tzinfo is None:
             return value.replace(tzinfo=timezone.utc)
-        return value
+        return value.astimezone(timezone.utc) if value is not None else None
 
 
 class Broadcast(BaseModel):

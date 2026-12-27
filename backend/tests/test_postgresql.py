@@ -3,7 +3,7 @@
 import asyncio
 import os
 from datetime import datetime, timedelta, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
@@ -39,6 +39,14 @@ async def test_competing_orders_cannot_oversell(client, restaurant, setup_test_d
     assert all(response.status_code == 200 for response in cancellations)
     assert all(response.json()["ingredients_restored"] is True for response in cancellations)
     assert await stock(setup_test_database, ingredient) == 100
+
+    same_checkout = {**headers[winner], "Idempotency-Key": str(uuid4())}
+    first, replay = await asyncio.gather(*(
+        client.post("/api/v1/orders", headers=same_checkout, json=cart(food, option, 4)) for _ in range(2)
+    ))
+    assert first.status_code == replay.status_code == 201, (first.text, replay.text)
+    assert first.json()["id"] == replay.json()["id"]
+    assert await stock(setup_test_database, ingredient) == 32
 
 
 async def test_competing_kitchen_workers_observe_queue_and_capacity(client, restaurant, setup_test_database):

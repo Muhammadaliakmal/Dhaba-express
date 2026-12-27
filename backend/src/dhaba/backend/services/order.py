@@ -119,7 +119,15 @@ class OrderService:
 
     async def place_order(self, user_id: UUID, items: list[dict], pickup_delivery: str,
                           delivery_address: str | None = None, payment_method: str | None = None,
-                          expected_total_cents: int | None = None) -> Order:
+                          expected_total_cents: int | None = None, *, checkout_key: UUID | None = None,
+                          checkout_fingerprint: str | None = None) -> Order:
+        if checkout_key is not None:
+            previous = await self.order_repo.get_checkout(user_id, checkout_key)
+            if previous is not None:
+                if previous.checkout_fingerprint != checkout_fingerprint:
+                    raise HTTPException(status_code=409, detail="This checkout key was used for different order details.")
+                return previous
+
         method = payment_method or ("pickup" if pickup_delivery == "pickup" else "cod")
         if method != "advance_deposit" and method != ("pickup" if pickup_delivery == "pickup" else "cod"):
             raise ValueError("Cash payment method does not match fulfillment")
@@ -132,6 +140,7 @@ class OrderService:
             raise HTTPException(status_code=409, detail="Order total changed. Review the new total before placing the order.")
         order = Order(
             user_id=user_id, status="waiting", confirmed_at=datetime.now(timezone.utc),
+            checkout_key=checkout_key, checkout_fingerprint=checkout_fingerprint,
             pickup_delivery=pickup_delivery,
             delivery_address=delivery_address.strip() if pickup_delivery == "delivery" else None,
             ingredient_reservation={str(key): qty for key, qty in reservation.items()},

@@ -21,18 +21,18 @@ class PaymentResponse(BaseModel):
 
     model_config = {"from_attributes": True}
 
+    @field_validator("verified_at", "received_at", check_fields=False)
+    @classmethod
+    def normalize_timestamp(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc) if value is not None else None
+
 
 class StaffPaymentResponse(PaymentResponse):
     receipt_recorded_by: UUID | None
     received_at: datetime | None
     receipt_status: Literal["recorded", "reconciled"] | None
-
-    @field_validator("verified_at", "received_at")
-    @classmethod
-    def serialize_with_timezone(cls, value: datetime | None) -> datetime | None:
-        if value is not None and value.tzinfo is None:
-            return value.replace(tzinfo=timezone.utc)
-        return value
 
 
 class CashReconciliation(BaseModel):

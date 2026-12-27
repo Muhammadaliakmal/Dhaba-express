@@ -285,9 +285,10 @@ class ApiClient {
     });
   }
 
-  async createOrder(data: OrderInput) {
+  async createOrder(data: OrderInput, idempotencyKey: string) {
     return this.request<Order>("/orders", {
       method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(data),
     });
   }

@@ -4,7 +4,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx2
 import pytest
@@ -67,6 +67,28 @@ def cart(food, option, quantity=2, *, method="advance_deposit", fulfillment="pic
 async def stock(sessions, ingredient_id):
     async with sessions() as db:
         return (await db.get(Ingredient, ingredient_id)).current_stock
+
+
+async def test_checkout_retry_reserves_stock_once(client, restaurant, setup_test_database):
+    food, option, ingredient = restaurant
+    owner = auth((await login(client, "customer"))["access_token"])
+    key = str(uuid4())
+    headers = {**owner, "Idempotency-Key": key}
+    payload = cart(food, option, 4)
+
+    submitted = await client.post("/api/v1/orders", headers=headers, json=payload)
+    assert submitted.status_code == 201, submitted.text
+    retry = await client.post("/orders", headers=headers, json={**payload, "expected_total_cents": 0})
+    assert retry.status_code == 201, retry.text
+    assert retry.json()["id"] == submitted.json()["id"]
+    assert await stock(setup_test_database, ingredient) == 32
+
+    mismatch = await client.post("/orders", headers=headers, json=cart(food, option, 1))
+    assert mismatch.status_code == 409, mismatch.text
+    other = auth((await login(client, "other"))["access_token"])
+    independent = await client.post("/orders", headers={**other, "Idempotency-Key": key}, json=cart(food, option, 1))
+    assert independent.status_code == 201 and independent.json()["id"] != submitted.json()["id"]
+    assert await stock(setup_test_database, ingredient) == 15
 
 
 async def test_demo_seed_is_repeatable_and_every_dish_can_be_ordered(client, setup_test_database, monkeypatch):

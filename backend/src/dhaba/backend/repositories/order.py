@@ -1,11 +1,12 @@
 """Order repository for data access operations."""
 
 from uuid import UUID
-from sqlalchemy import select, and_, desc, func, or_
+from sqlalchemy import select, and_, desc, func, or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dhaba.backend.models.order import Order
 from dhaba.backend.models.payment import Payment
+from dhaba.backend.models.user import User
 
 
 _FIFO = (func.coalesce(Order.confirmed_at, Order.created_at), Order.created_at, Order.id)
@@ -16,6 +17,15 @@ class OrderRepository:
 
     def __init__(self, db: AsyncSession):
         self.db = db
+
+    async def get_checkout(self, user_id: UUID, checkout_key: UUID) -> Order | None:
+        # Serialize retries before they can reserve stock. The lock lasts through commit.
+        if self.db.get_bind().dialect.name == "postgresql":
+            await self.db.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
+        else:
+            # SQLite has no row locks. Acquire its write lock without changing the account.
+            await self.db.execute(update(User).where(User.id == user_id).values(updated_at=User.updated_at))
+        return await self.db.scalar(select(Order).where(Order.user_id == user_id, Order.checkout_key == checkout_key))
 
     async def get_by_id(self, order_id: UUID, *, lock: bool = False) -> Order | None:
         query = select(Order).where(Order.id == order_id)

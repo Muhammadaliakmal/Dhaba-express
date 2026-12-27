@@ -9,6 +9,7 @@ import re
 from datetime import timedelta
 from pathlib import Path
 from tempfile import gettempdir
+from types import SimpleNamespace
 from uuid import uuid4
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
@@ -233,7 +234,8 @@ async def test_backup_catalog_filters_unusable_entries_and_restore_rejects_corru
 
     monkeypatch.setattr(backup, "_run", unexpected_restore)
     with monkeypatch.context() as scoped:
-        scoped.setenv("PGHOSTADDR", "127.0.0.2")
+        # Only the operation under test should inherit the unsafe libpq setting.
+        scoped.setattr(backup, "os", SimpleNamespace(name=os.name, environ={**os.environ, "PGHOSTADDR": "127.0.0.2"}))
         response = await client.post(f"/api/v1/admin/backups/{valid}/restore", headers=admin,
                                      json={"destination_database": "dhaba_restore_test"})
         assert response.status_code == 503, response.text

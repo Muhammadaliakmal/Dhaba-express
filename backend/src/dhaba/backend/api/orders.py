@@ -1,8 +1,10 @@
 """Customer order and checkout API routes."""
 
+from hashlib import sha256
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Header, HTTPException, Query, status
 
 from dhaba.backend.api.deps import CustomerUser, DbDep
 from dhaba.backend.schemas.order import OrderCancellationResponse, OrderCreate, OrderModify, OrderResponse
@@ -32,7 +34,13 @@ async def quote_order(order_data: OrderCreate, db: DbDep, customer: CustomerUser
 
 
 @router.post("", response_model=OrderResponse, status_code=status.HTTP_201_CREATED)
-async def place_order(order_data: OrderCreate, db: DbDep, customer: CustomerUser):
+async def place_order(order_data: OrderCreate, db: DbDep, customer: CustomerUser,
+                      idempotency_key: Annotated[UUID | None, Header()] = None):
+    fingerprint = None
+    if idempotency_key is not None:
+        # A price estimate is a guard for the first submission, not part of the order intent.
+        payload = order_data.model_dump_json(exclude={"expected_total_cents"})
+        fingerprint = sha256(payload.encode()).hexdigest()
     try:
         return await OrderService(db).place_order(
             user_id=customer.id,
@@ -41,6 +49,8 @@ async def place_order(order_data: OrderCreate, db: DbDep, customer: CustomerUser
             delivery_address=order_data.delivery_address,
             payment_method=order_data.payment_method,
             expected_total_cents=order_data.expected_total_cents,
+            checkout_key=idempotency_key,
+            checkout_fingerprint=fingerprint,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
