@@ -16,6 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from dhaba.backend.core.config import settings
 from dhaba.backend.core.database import engine
 from dhaba.backend.core.rate_limit import limiter
+from dhaba.backend.models.operational_task import OperationalTask
 from dhaba.backend.models.order import Order
 
 # Import API routers
@@ -130,10 +131,12 @@ async def root():
 
 @app.get("/health")
 async def health():
-    """Check database connectivity and availability of the order schema."""
+    """Check database connectivity and the order and staff schemas without reading records."""
     try:
         async with engine.connect() as connection:
-            await connection.execute(select(Order.id).limit(1))
+            await connection.execute(
+                select(Order, OperationalTask).select_from(Order).outerjoin(OperationalTask).limit(0)
+            )
     except SQLAlchemyError as exc:
         raise HTTPException(status_code=503, detail="Database unavailable") from exc
     return {"status": "healthy"}

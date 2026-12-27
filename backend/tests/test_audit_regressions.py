@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from dhaba.backend.api import websocket
 from dhaba.backend.core.config import settings
@@ -67,6 +68,23 @@ def cart(food, option, quantity=2, *, method="advance_deposit", fulfillment="pic
 async def stock(sessions, ingredient_id):
     async with sessions() as db:
         return (await db.get(Ingredient, ingredient_id)).current_stock
+
+
+async def test_health_rejects_an_outdated_order_schema(client, monkeypatch):
+    healthy = await client.get("/health")
+    assert healthy.status_code == 200
+    assert healthy.json() == {"status": "healthy"}
+
+    legacy_engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    try:
+        async with legacy_engine.begin() as connection:
+            await connection.exec_driver_sql("CREATE TABLE orders (id INTEGER PRIMARY KEY)")
+        monkeypatch.setattr("dhaba.backend.main.engine", legacy_engine)
+        outdated = await client.get("/health")
+        assert outdated.status_code == 503
+        assert outdated.json()["detail"] == "Database unavailable"
+    finally:
+        await legacy_engine.dispose()
 
 
 async def test_checkout_retry_reserves_stock_once(client, restaurant, setup_test_database):
