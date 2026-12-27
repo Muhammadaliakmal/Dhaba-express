@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { messageOf } from "@/lib/api";
 import { Alert, LoadingBlock, Notice } from "@/components/ui";
 
@@ -67,7 +67,31 @@ export function usePanel<T>(load: () => Promise<T>) {
     setReload((value) => value + 1);
   }
 
-  return { data, error, feedback, busy, run, retry };
+  function reset() {
+    setData(null);
+    setError("");
+    setFeedback("");
+  }
+
+  return { data, error, feedback, busy, run, retry, reset };
+}
+
+export function usePagedPanel<T>(fetchPage: (offset: number) => Promise<T[]>, pageSize: number) {
+  const [offset, setOffset] = useState(0);
+  const load = useCallback(() => fetchPage(offset), [fetchPage, offset]);
+  const panel = usePanel(load);
+  const hasNext = panel.data?.length === pageSize;
+  const pager = offset > 0 || hasNext ? (
+    <div className="operations-pagination">
+      <button type="button" className="btn btn-secondary btn-sm" disabled={!offset || panel.busy} onClick={() => {
+        panel.reset(); setOffset(offset - pageSize);
+      }}>Previous</button>
+      <button type="button" className="btn btn-secondary btn-sm" disabled={!hasNext || panel.busy} onClick={() => {
+        panel.reset(); setOffset(offset + pageSize);
+      }}>Next</button>
+    </div>
+  ) : null;
+  return { ...panel, pager };
 }
 
 export function Feedback({ error, feedback, loading, retry }: { error: string; feedback: string; loading?: boolean; retry?: () => void }) {

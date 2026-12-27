@@ -35,22 +35,39 @@ export function ManagementPanel({ section }: { section: ManagementSection }) {
 }
 
 const loadTax = () => api.getTaxConfig();
+const loadFeatures = () => api.publicFeatures();
 
 function SettingsPanel() {
   const panel = usePanel(loadTax);
-  return <section className="panel max-w-2xl">
-    <h2 className="panel-title">Checkout tax</h2>
-    <p className="panel-sub">The tax rate applies to the dish subtotal for new quotes and orders.</p>
-    <Feedback {...panel} loading={!panel.data} />
-    {panel.data && <form key={panel.data.tax_percentage} className="grid gap-3" onSubmit={(event) => {
-      const values = formValues(event);
-      void panel.run(() => api.updateTaxConfig(Number(values.get("tax"))), "Tax rate saved.");
-    }}>
-      <Field label="Tax rate (%)"><input type="number" name="tax" min={0} max={100} step="0.01" required defaultValue={panel.data.tax_percentage} /></Field>
-      <button className="btn btn-primary btn-sm justify-self-start" disabled={panel.busy}>Save tax rate</button>
-    </form>}
-    <p className="field-hint mt-4"><Link className="link" href="/admin/manage/delivery">Manage delivery zones</Link></p>
-  </section>;
+  const features = usePanel(loadFeatures);
+  return <div className="grid gap-4 lg:grid-cols-2">
+    <section className="panel">
+      <h2 className="panel-title">Checkout tax</h2>
+      <p className="panel-sub">The tax rate applies to the dish subtotal for new quotes and orders.</p>
+      <Feedback {...panel} loading={!panel.data} />
+      {panel.data && <form key={panel.data.tax_percentage} className="grid gap-3" onSubmit={(event) => {
+        const values = formValues(event);
+        void panel.run(() => api.updateTaxConfig(Number(values.get("tax"))), "Tax rate saved.");
+      }}>
+        <Field label="Tax rate (%)"><input type="number" name="tax" min={0} max={100} step="0.01" required defaultValue={panel.data.tax_percentage} /></Field>
+        <button className="btn btn-primary btn-sm justify-self-start" disabled={panel.busy}>Save tax rate</button>
+      </form>}
+    </section>
+    <section className="panel">
+      <h2 className="panel-title">Service configuration</h2>
+      <Feedback {...features} loading={!features.data} />
+      {features.data && <dl className="grid gap-3">
+        <div className="flex items-center justify-between gap-2"><dt>Pickup</dt><dd><StatusBadge tone="green">Available</StatusBadge></dd></div>
+        <div className="flex items-center justify-between gap-2"><dt>Delivery</dt><dd><StatusBadge tone={features.data.delivery_enabled ? "green" : "neutral"}>
+          {features.data.delivery_enabled ? "Enabled" : "Disabled"}
+        </StatusBadge></dd></div>
+        <div className="flex items-center justify-between gap-2"><dt>Weather estimates</dt><dd><StatusBadge tone={features.data.weather_estimates_enabled ? "green" : "neutral"}>
+          {features.data.weather_estimates_enabled ? "Enabled" : "Disabled"}
+        </StatusBadge></dd></div>
+      </dl>}
+      <p className="field-hint mt-4"><Link className="link" href="/admin/manage/delivery">Manage delivery zones</Link></p>
+    </section>
+  </div>;
 }
 
 function AssignmentsPanel() {

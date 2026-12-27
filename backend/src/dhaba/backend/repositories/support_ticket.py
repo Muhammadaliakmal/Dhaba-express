@@ -2,7 +2,7 @@
 
 from uuid import UUID
 from datetime import datetime, timezone
-from sqlalchemy import select, and_
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dhaba.backend.models.support_ticket import SupportTicket
@@ -26,6 +26,7 @@ class SupportTicketRepository:
         result = await self.db.execute(
             select(SupportTicket)
             .where(SupportTicket.user_id == user_id)
+            .order_by(SupportTicket.created_at.desc(), SupportTicket.id)
             .offset(skip)
             .limit(limit)
         )
@@ -37,7 +38,7 @@ class SupportTicketRepository:
         query = select(SupportTicket)
         if status:
             query = query.where(SupportTicket.status == status)
-        query = query.offset(skip).limit(limit)
+        query = query.order_by(SupportTicket.created_at.desc(), SupportTicket.id).offset(skip).limit(limit)
         result = await self.db.execute(query)
         return list(result.scalars().all())
 

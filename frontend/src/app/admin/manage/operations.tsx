@@ -5,13 +5,13 @@ import { api, messageOf, type Food, type SalesReport, type Zone } from "@/lib/ap
 import { formatDateTime, paymentMethodLabel, reviewStatusTone, roleLabel, titleCase } from "@/lib/format";
 import { money } from "@/lib/shop";
 import { Notice, Stars, StatusBadge } from "@/components/ui";
-import { boxClass, buttonClass, Feedback, Field, formValues, inputClass, usePanel } from "./panel";
+import { boxClass, buttonClass, Feedback, Field, formValues, inputClass, usePagedPanel, usePanel } from "./panel";
 
 const loadStaff = () => api.staff();
-const loadCustomers = () => api.customers();
+const loadCustomers = (offset: number) => api.customers(offset);
 const loadZones = () => api.getDeliveryZones();
-const loadReviews = () => api.moderation();
-const loadAudit = () => api.auditEntries();
+const loadReviews = (offset: number) => api.moderation(offset);
+const loadAudit = (offset: number) => api.auditEntries(offset);
 const loadBackups = () => api.backups();
 
 export function StaffPanel() {
@@ -102,7 +102,7 @@ export function StaffPanel() {
 }
 
 export function CustomersPanel() {
-  const panel = usePanel(loadCustomers);
+  const panel = usePagedPanel(loadCustomers, 100);
   return (
     <section className={boxClass} aria-labelledby="customers-heading">
       <h2 id="customers-heading" className="panel-title">
@@ -110,7 +110,7 @@ export function CustomersPanel() {
       </h2>
       <p className="panel-sub">Deactivating an account blocks new sign-ins while keeping its order history and reviews intact.</p>
       <Feedback {...panel} loading={!panel.data} />
-      {panel.data?.length === 0 && <p className="muted-sm m-0">No customer accounts yet.</p>}
+      {panel.data?.length === 0 && <p className="muted-sm m-0">No customer accounts on this page.</p>}
       {panel.data?.map((user) => (
         <div key={user.id} className="row-card">
           <div>
@@ -137,6 +137,7 @@ export function CustomersPanel() {
           </div>
         </div>
       ))}
+      {panel.pager}
     </section>
   );
 }
@@ -202,7 +203,7 @@ function ZoneFields({ zone }: { zone?: Zone }) {
 }
 
 export function ReviewPanel() {
-  const panel = usePanel(loadReviews);
+  const panel = usePagedPanel(loadReviews, 100);
   return (
     <section className={boxClass} aria-labelledby="reviews-heading">
       <h2 id="reviews-heading" className="panel-title">
@@ -212,7 +213,7 @@ export function ReviewPanel() {
         Hiding a review removes it from the public reviews page but keeps it here. Removing keeps an audit record for good.
       </p>
       <Feedback {...panel} loading={!panel.data} />
-      {panel.data?.length === 0 && <p className="muted-sm m-0">No reviews to moderate yet.</p>}
+      {panel.data?.length === 0 && <p className="muted-sm m-0">No reviews on this page.</p>}
       {panel.data?.map((review) => (
         <div key={review.id} className="row-card items-start">
           <div className="min-w-0 flex-1">
@@ -256,6 +257,7 @@ export function ReviewPanel() {
           )}
         </div>
       ))}
+      {panel.pager}
     </section>
   );
 }
@@ -450,7 +452,7 @@ export function BroadcastPanel() {
 }
 
 export function AuditPanel() {
-  const panel = usePanel(loadAudit);
+  const panel = usePagedPanel(loadAudit, 100);
   return (
     <section className={boxClass} aria-labelledby="audit-heading">
       <h2 id="audit-heading" className="panel-title">
@@ -458,7 +460,7 @@ export function AuditPanel() {
       </h2>
       <p className="panel-sub">A record of sensitive actions — order changes, staff edits, backups, and more. Newest entries first.</p>
       <Feedback {...panel} loading={!panel.data} />
-      {panel.data?.length === 0 && <p className="muted-sm m-0">No audit entries recorded yet.</p>}
+      {panel.data?.length === 0 && <p className="muted-sm m-0">No audit entries on this page.</p>}
       {panel.data?.map((entry) => (
         <div key={entry.id} className="row-card items-start">
           <div className="min-w-0 flex-1">
@@ -472,6 +474,7 @@ export function AuditPanel() {
           </div>
         </div>
       ))}
+      {panel.pager}
     </section>
   );
 }

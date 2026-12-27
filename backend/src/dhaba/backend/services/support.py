@@ -24,13 +24,13 @@ class SupportService:
         )
         return await self.ticket_repo.create(ticket)
 
-    async def get_user_tickets(self, user_id: UUID):
+    async def get_user_tickets(self, user_id: UUID, *, skip: int = 0):
         """Get tickets for a specific user."""
-        return await self.ticket_repo.get_by_user(user_id)
+        return await self.ticket_repo.get_by_user(user_id, skip=skip)
 
-    async def get_all_tickets(self, status: str | None = None):
+    async def get_all_tickets(self, status: str | None = None, *, skip: int = 0):
         """Get all tickets (admin view)."""
-        return await self.ticket_repo.get_all(status=status)
+        return await self.ticket_repo.get_all(status=status, skip=skip)
 
     async def admin_reply(self, ticket_id: UUID, reply: str, status: str = "resolved"):
         """Admin replies to a support ticket."""

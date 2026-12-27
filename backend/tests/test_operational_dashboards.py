@@ -6,6 +6,7 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from dhaba.backend.models import AuditLog, OperationalTask, Order, Payment
+from dhaba.backend.services.delivery import DeliveryService
 from tests.test_audit_regressions import auth, cart, login, restaurant
 
 
@@ -128,3 +129,47 @@ async def test_assign_pickup_preserve_fulfillment_authority_and_record_cash(clie
         assert (await db.scalar(select(OperationalTask))).status == "completed"
         actions = await db.scalars(select(AuditLog.action).where(AuditLog.target_table == "operational_tasks"))
         assert sorted(actions) == ["task_assigned", "task_assigned", "task_status_updated", "task_status_updated", "task_status_updated"]
+
+
+async def test_dispatch_and_delivery_tasks_follow_the_committed_order(client, restaurant, monkeypatch):
+    food, option, _ = restaurant
+
+    async def quote_address(_service, _address):
+        return {"fee_cents": 500, "distance_km": 4}
+
+    monkeypatch.setattr(DeliveryService, "quote_address", quote_address)
+    admin = auth((await login(client, "admin"))["access_token"])
+    kitchen = auth((await login(client, "kitchen"))["access_token"])
+    customer = auth((await login(client, "customer"))["access_token"])
+    staff_id, staff = await provision_staff(client, admin, "delivery_desk")
+    placed = await client.post("/orders", headers=customer, json={
+        **cart(food, option, 1, method="cod", fulfillment="delivery"), "delivery_address": "Test address",
+    })
+    assert placed.status_code == 201, placed.text
+    order_id = placed.json()["id"]
+    kitchen_order = f"/kitchen/orders/{order_id}"
+    assert (await client.post(f"{kitchen_order}/start", headers=kitchen)).status_code == 200
+    for status in ("cooked", "ready"):
+        assert (await client.post(f"{kitchen_order}/update-status", headers=kitchen, json={"status": status})).status_code == 200
+    assignment = {"order_id": order_id, "assignee_id": staff_id}
+    response = await client.post("/admin/tasks", headers=admin, json=assignment)
+    assert response.status_code == 200, response.text
+    dispatch = response.json()
+    assert dispatch["kind"] == "dispatch" and dispatch["order"]["delivery_address"] == "Test address"
+    order_status = f"/admin/orders/{order_id}/status"
+    assert (await client.put(order_status, headers=staff, json={"status": "out_for_delivery"})).status_code == 403
+    assert (await client.put(order_status, headers=admin, json={"status": "out_for_delivery"})).status_code == 200
+
+    task_status = f"/staff/tasks/{dispatch['id']}/status"
+    assert (await client.put(task_status, headers=staff, json={"status": "in_progress"})).status_code == 409
+    history = (await client.get("/staff/tasks?history=true", headers=staff)).json()
+    assert len(history) == 1 and history[0]["id"] == dispatch["id"] and not history[0]["actionable"]
+    response = await client.post("/admin/tasks", headers=admin, json=assignment)
+    assert response.status_code == 200, response.text
+    confirmation = response.json()
+    assert confirmation["kind"] == "delivery_confirmation" and confirmation["id"] != dispatch["id"]
+    task_status = f"/staff/tasks/{confirmation['id']}/status"
+    for status in ("in_progress", "completed"):
+        assert (await client.put(task_status, headers=staff, json={"status": status})).status_code == 200
+    assert (await client.get(f"/orders/{order_id}", headers=customer)).json()["status"] == "out_for_delivery"
+    assert (await client.put(order_status, headers=admin, json={"status": "delivered"})).status_code == 200

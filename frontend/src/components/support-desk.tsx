@@ -15,17 +15,19 @@ export function SupportDesk() {
   const [busyId, setBusyId] = useState("");
   const [feedback, setFeedback] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const [filter, setFilter] = useState("");
+  const [offset, setOffset] = useState(0);
 
   useEffect(() => {
     if (user?.role !== "admin" && user?.role !== "customer") return;
     let active = true;
-    api.getSupportTickets().then((data) => {
+    api.getSupportTickets({ status: user?.role === "admin" ? filter : undefined, offset }).then((data) => {
       if (active) { setTickets(data); setError(""); }
     }).catch((err: unknown) => {
       if (active) setError(messageOf(err, "Could not load support tickets."));
     });
     return () => { active = false; };
-  }, [user?.id, user?.role, reloadKey]);
+  }, [user?.id, user?.role, reloadKey, filter, offset]);
 
   async function submit(event: FormEvent<HTMLFormElement>, ticketId?: string) {
     event.preventDefault();
@@ -38,14 +40,17 @@ export function SupportDesk() {
     try {
       if (ticketId) {
         const ticket = await api.replyToTicket(ticketId, String(data.get("reply")), String(data.get("status")));
-        setTickets((previous) => previous?.map((item) => item.id === ticketId ? ticket : item) ?? [ticket]);
+        setTickets((previous) => previous?.map((item) => item.id === ticketId ? ticket : item)
+          .filter((item) => !filter || item.status === filter) ?? [ticket]);
+        if (filter && filter !== ticket.status) setReloadKey((key) => key + 1);
         setFeedback("Reply saved.");
       } else {
         const ticket = await api.createSupportTicket({
           subject: String(data.get("subject")).trim(),
           message: String(data.get("message")).trim(),
         });
-        setTickets((previous) => [ticket, ...(previous ?? [])]);
+        if (offset === 0) setTickets((previous) => [ticket, ...(previous ?? [])].slice(0, 100));
+        else { setTickets(null); setOffset(0); }
         form.reset();
         setFeedback("Ticket submitted. Our team will reply in this list.");
       }
@@ -111,6 +116,17 @@ export function SupportDesk() {
         actions={<button type="button" className="btn btn-secondary btn-sm" onClick={() => setReloadKey((key) => key + 1)}>↻ Refresh</button>}
       />
 
+      {isAdmin && <label className="label mb-4 block max-w-xs">Filter tickets by status
+        <select value={filter} disabled={!!busyId} onChange={(event) => {
+          setTickets(null); setError(""); setOffset(0); setFilter(event.target.value);
+        }}>
+          <option value="">All tickets</option>
+          {(["open", "in_progress", "resolved", "closed"] as const).map((status) => (
+            <option key={status} value={status}>{ticketStatusLabel(status)}</option>
+          ))}
+        </select>
+      </label>}
+
       {!isAdmin && (
         <section className="panel mb-5" aria-labelledby="new-ticket-heading">
           <h2 id="new-ticket-heading" className="panel-title">Open a new ticket</h2>
@@ -152,10 +168,14 @@ export function SupportDesk() {
       {!tickets && !error && <LoadingBlock label="Loading support tickets…" />}
 
       {tickets?.length === 0 && (
-        <EmptyState icon="chat" title={isAdmin ? "No tickets in the queue" : "No support tickets yet"}>
-          <p>{isAdmin ? "Customer questions will appear here as soon as they are submitted." : "If anything about an order needs attention, open a ticket above and we will help."}</p>
+        <EmptyState icon="chat" title={isAdmin ? "No tickets in this view" : "No support tickets on this page"}>
+          {!filter && !offset && <p>{isAdmin ? "New customer questions will appear here." : "If anything about an order needs attention, open a ticket above and we will help."}</p>}
         </EmptyState>
       )}
+      {(offset > 0 || tickets?.length === 100) && <div className="operations-pagination">
+        <button className="btn btn-secondary btn-sm" type="button" disabled={!offset || !!busyId} onClick={() => { setTickets(null); setError(""); setOffset(offset - 100); }}>Previous</button>
+        <button className="btn btn-secondary btn-sm" type="button" disabled={tickets?.length !== 100 || !!busyId} onClick={() => { setTickets(null); setError(""); setOffset(offset + 100); }}>Next</button>
+      </div>}
 
       {!!tickets?.length && (
         <ul className="grid gap-4">

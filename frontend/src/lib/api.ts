@@ -446,9 +446,10 @@ class ApiClient {
     });
   }
 
-  async getSupportTickets(params?: { status?: string }) {
+  async getSupportTickets(params?: { status?: string; offset?: number }) {
     const searchParams = new URLSearchParams();
     if (params?.status) searchParams.set("status", params.status);
+    if (params?.offset) searchParams.set("offset", String(params.offset));
     return this.request<Ticket[]>(`/support/tickets?${searchParams.toString()}`);
   }
 

@@ -2,7 +2,7 @@
 
 from typing import Annotated
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from dhaba.backend.api.deps import DbDep, CurrentUser, AdminUser, CustomerUser
 from dhaba.backend.models.audit_log import AuditLog
@@ -27,14 +27,15 @@ async def create_ticket(ticket_data: SupportTicketCreate, db: DbDep, current_use
 
 
 @router.get("/tickets", response_model=list[SupportTicketResponse])
-async def get_tickets(db: DbDep, current_user: CurrentUser, status: str | None = None):
+async def get_tickets(db: DbDep, current_user: CurrentUser, status: str | None = None,
+                      offset: int = Query(0, ge=0)):
     """Get tickets for current user or all (admin)."""
     service = SupportService(db)
     if current_user.role == "admin":
-        return await service.get_all_tickets(status=status)
+        return await service.get_all_tickets(status=status, skip=offset)
     if current_user.role != "customer":
         raise HTTPException(status_code=403, detail="Insufficient permissions")
-    return await service.get_user_tickets(current_user.id)
+    return await service.get_user_tickets(current_user.id, skip=offset)
 
 
 @router.get("/tickets/{ticket_id}", response_model=SupportTicketResponse)

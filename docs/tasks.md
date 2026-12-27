@@ -1,5 +1,16 @@
 # Dhaba Express V1 — Tasks.md
 
+## Dashboard completion
+
+| Experience | Result | Remaining verification |
+|---|---|---|
+| Customer | Existing ordering, cash checkout, tracking, support, reviews and customer-only API rules pass the isolated backend suite. Chrome verified customer sign-in, populated order history and denial at an operations route. | Production/staging journey, deployed WSS and deferred delivery/weather provider checks. |
+| Admin | Protected sign-in and dashboard, orders, catalog, pricing and availability, extras, inventory, recipes, staff, customers, assignments, cash, review moderation, support, reports, settings, and backup management are connected. All admin routes were exercised in Chrome against the isolated API. | Configured backup creation, isolated restore and retention drill. Production platform and PostgreSQL acceptance. |
+| Kitchen | Dedicated protected board with FIFO, advance-cash eligibility, two-stove limit, cooking/packing, ready orders, customization and estimates. Chrome verified a reconnect with cooking state recovered. | Concurrent PostgreSQL validation and staging acceptance. |
+| Staff | Dedicated protected sign-in, assigned tasks, scoped order details, ready-order work, dispatch preparation, conditional cash desk and task/order history. Administrators record final pickup, dispatch and delivery under the approved workflow. | Staging validation and fulfillment with a configured delivery provider. |
+
+The dashboard pass adds Alembic revision `ab891fe123c1` for the service staff role and task records. Validation used a disposable SQLite database and generated PostgreSQL upgrade SQL offline. The detailed route and blocker inventory is in the [completion report](final-completion-report.md). The milestone rows below retain their historical release scope.
+
 Follow the approved workflow: **Spec → Review → Design → Review → Tasks → Build → Validate**
 
 Complete one task at a time. Test each milestone before moving forward. Do not change approved specifications without updating the documentation first.
