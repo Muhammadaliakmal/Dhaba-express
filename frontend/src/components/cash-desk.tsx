@@ -109,7 +109,7 @@ function CashDeskForm({ initialOrder }: { initialOrder: string }) {
       <main className="page-shell page-shell-narrow">
         <PageHeader eyebrow="Cash desk" title="Cash desk" back={{ href: roleHome(session.role), label: "Back to dashboard" }} />
         <div className="panel">
-          <EmptyState icon="🔒" title="Cash verification permission is required">
+          <EmptyState icon="lock" title="Cash verification permission is required">
             <p>Your account does not have permission to record or reconcile cash payments. Ask an administrator to grant access from Restaurant management → Staff.</p>
             <Link className="btn btn-secondary" href={roleHome(session.role)}>Back to dashboard</Link>
           </EmptyState>

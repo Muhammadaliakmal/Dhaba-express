@@ -74,7 +74,7 @@ export function SupportDesk() {
           subtitle="Questions about an order? Sign in to open a ticket and follow the conversation."
         />
         <div className="panel">
-          <EmptyState icon="💬" title="Sign in to contact support">
+          <EmptyState icon="chat" title="Sign in to contact support">
             <p>Tickets are linked to your account so you can see every reply in one place.</p>
             <Link className="btn btn-primary" href="/login?next=/support">Sign in</Link>
           </EmptyState>
@@ -88,7 +88,7 @@ export function SupportDesk() {
       <main className="page-shell page-shell-narrow">
         <PageHeader eyebrow="We're here to help" title="Support" back={{ href: roleHome(user.role), label: "Back to dashboard" }} />
         <div className="panel">
-          <EmptyState icon="💬" title="Support is for customers and administrators">
+          <EmptyState icon="chat" title="Support is for customers and administrators">
             <p>Use your operations dashboard for assigned work.</p>
             <Link className="btn btn-secondary" href={roleHome(user.role)}>Back to dashboard</Link>
           </EmptyState>
@@ -152,7 +152,7 @@ export function SupportDesk() {
       {!tickets && !error && <LoadingBlock label="Loading support tickets…" />}
 
       {tickets?.length === 0 && (
-        <EmptyState icon="💬" title={isAdmin ? "No tickets in the queue" : "No support tickets yet"}>
+        <EmptyState icon="chat" title={isAdmin ? "No tickets in the queue" : "No support tickets yet"}>
           <p>{isAdmin ? "Customer questions will appear here as soon as they are submitted." : "If anything about an order needs attention, open a ticket above and we will help."}</p>
         </EmptyState>
       )}

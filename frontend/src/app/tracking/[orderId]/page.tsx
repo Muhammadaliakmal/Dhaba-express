@@ -10,7 +10,7 @@ import {
   formatDateTime, paymentLabel, portionLabel, statusLabel, timeAgo,
 } from "@/lib/format";
 import { money } from "@/lib/shop";
-import { Alert, LoadingBlock, Notice, PageHeader } from "@/components/ui";
+import { Alert, AppIcon, LoadingBlock, Notice, PageHeader } from "@/components/ui";
 
 const FINAL_STATUSES = ["delivered", "picked_up", "cancelled", "rejected"];
 const EARLY_STATUSES = ["placed", "confirmed", "waiting"];
@@ -289,7 +289,7 @@ function OrderTracking() {
                   )}
                   <div className="summary-row total"><span>Total</span><span>{money(details.total_cents)}</span></div>
                   {details.delivery_address && (
-                    <p className="field-hint mt-3">📍 Delivering to {details.delivery_address}</p>
+                    <p className="field-hint mt-3"><AppIcon name="dish" /> Delivering to {details.delivery_address}</p>
                   )}
                 </>
               ) : (

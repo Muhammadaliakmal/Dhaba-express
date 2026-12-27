@@ -175,19 +175,19 @@ export function timeAgo(value: string) {
   return formatDate(value);
 }
 
-const DISH_VISUALS: Array<{ pattern: RegExp; emoji: string; tone: "amber" | "green" | "rose" | "blue" | "cream" }> = [
-  { pattern: /karahi|curry|kebab|tikka|handi|qorma|nihari|seekh/, emoji: "🍲", tone: "amber" },
-  { pattern: /biryani|rice|pulao|palaw/, emoji: "🍛", tone: "green" },
-  { pattern: /naan|roti|paratha|bread|kulcha/, emoji: "🫓", tone: "cream" },
-  { pattern: /chai|tea|coffee|qahwa/, emoji: "☕", tone: "amber" },
-  { pattern: /lassi|milk|drink|soda|juice|shake/, emoji: "🥛", tone: "blue" },
-  { pattern: /samosa|pakora|snack|roll|fries|chaat/, emoji: "🥟", tone: "rose" },
-  { pattern: /sweet|dessert|kheer|gulab|halwa/, emoji: "🍮", tone: "rose" },
-  { pattern: /salad|raita/, emoji: "🥗", tone: "green" },
+const DISH_VISUALS: Array<{ pattern: RegExp; tone: "amber" | "green" | "rose" | "blue" | "cream" }> = [
+  { pattern: /karahi|curry|kebab|tikka|handi|qorma|nihari|seekh/, tone: "amber" },
+  { pattern: /biryani|rice|pulao|palaw/, tone: "green" },
+  { pattern: /naan|roti|paratha|bread|kulcha/, tone: "cream" },
+  { pattern: /chai|tea|coffee|qahwa/, tone: "amber" },
+  { pattern: /lassi|milk|drink|soda|juice|shake/, tone: "blue" },
+  { pattern: /samosa|pakora|snack|roll|fries|chaat/, tone: "rose" },
+  { pattern: /sweet|dessert|kheer|gulab|halwa/, tone: "rose" },
+  { pattern: /salad|raita/, tone: "green" },
 ];
 
 export function dishVisual(name: string) {
   const normalized = name.toLowerCase();
   const match = DISH_VISUALS.find((entry) => entry.pattern.test(normalized));
-  return match ? { emoji: match.emoji, tone: match.tone } : { emoji: "🍽️", tone: "cream" as const };
+  return { tone: match?.tone ?? "cream" };
 }

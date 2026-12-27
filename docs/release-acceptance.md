@@ -167,3 +167,29 @@ Backup architecture remains BLOCKED: only a design is documented (Schedule → Q
 The repository now contains a Vercel Services config with a Next.js frontend, FastAPI Python service, API-host rewrite and 300-second Function duration, plus a Python 3.12 entrypoint wrapper. The source architecture is compatible in principle: Vercel supports FastAPI/ASGI and WebSockets; kitchen state is PostgreSQL-backed, and the client already reconnects after Function-duration closes. Neon TLS handling and pooled runtime configuration already exist.
 
 The Vercel CLI is not installed here, so `vercel dev --local` and platform build/routing validation were not executed. Vercel Services are Beta. Production domain routing, preview isolation and real TCP/WSS remain unverified. Existing backup code relies on ephemeral local storage and `pg_dump`/`pg_restore` binaries not guaranteed in the Python runtime. A Vercel Schedule + Queue + Daemon + private Blob architecture is proposed in `docs/deployment.md`, but no backup migration was implemented and no recovery drill passed. The deployment remains **NOT READY**.
+
+## Final completion audit addendum — 2026-12-27
+
+A fresh local validation was run from the `dhaba-express-web` checkout. The first bare pytest invocation let the fixture auto-read the ignored `backend/.env.neon-test` file; its configured URL was rejected by the safety guard because it uses a pooled Neon endpoint. The guard failed before creating an engine or schema. To keep this run SQLite-only without reading or changing the secret file, pytest was invoked in-process after setting `DHABA_TEST_DATABASE_URL` to an empty value in Python. The test URL was not moved, edited or printed.
+The exact successful command from `backend/` was:
+
+```powershell
+$qaTemp = Join-Path (Get-Location) ".venv"
+$env:TEMP = $qaTemp
+$env:TMP = $qaTemp
+& .venv/Scripts/python.exe -c "import os, pytest; os.environ['DHABA_TEST_DATABASE_URL']=''; raise SystemExit(pytest.main(['-p','no:cacheprovider','-q','-rs','--tb=short']))"
+```
+
+
+- Backend SQLite regression: **78 passed, 0 failed, 6 skipped**. Skips: four PostgreSQL cases (no valid direct isolated test URL), one real backup/restore test (dedicated PostgreSQL databases and private storage unavailable), one TCP WebSocket test (`wsproto` not installed).
+- Frontend: **5 tests passed**; ESLint passed; `npx next typegen` followed by `npx tsc --noEmit` passed; production build passed and emitted 17 route entries.
+- The task rows were recounted: **34 VERIFIED, 26 PARTIAL, 3 DEFERRED, 0 OPEN**. The previous 37/23 summary was inconsistent with the 63 individual task rows and has been corrected in `docs/tasks.md`.
+- The project checkout is `F:\day-21\dhaba-express-web`. After the root checkout push to GitHub, this child checkout is four commits ahead and one behind its `origin/main` tracking reference. Its latest local UI commit is not on remote `main`; the two repository roots must be reconciled without force-pushing before publication.
+
+These checks do not establish live Neon concurrency, backup recovery, TCP/WSS operation, browser acceptance, or production Vercel readiness.
+
+## Remote integration and production probes — 2026-12-27
+
+The child checkout fetched `origin/main` at `ca3d254` and merged it locally using a normal non-fast-forward merge, preserving the four local UI commits and the remote root commit. The remote catalog, operations, kitchen cash, and footer changes are included. The cash page's unsupported emoji icon identifiers were changed to the existing named `cash` and `lock` icons. Following this correction, `npm test` passed all five tests, ESLint passed, TypeScript passed, and `npm run build` passed with 17 route entries.
+
+Production probes were attempted for the supplied frontend and backend URLs, including backend root, health and docs. The web access tool could not open the URLs. Direct `curl.exe` calls with proxy bypass returned HTTP 000 because Windows Schannel reported `SEC_E_NO_CREDENTIALS`. No production HTTP/API/CORS/Neon conclusion can be made from those attempts. No browser journey was run. The separate `_test` Neon URL is still required for real migration and concurrency tests; the existing ignored URL fails the direct-connection safety preflight. TCP WebSocket, durable backup/restore, interactive staff/customer acceptance and Vercel project-root validation remain blockers.

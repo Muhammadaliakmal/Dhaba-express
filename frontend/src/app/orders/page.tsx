@@ -9,7 +9,7 @@ import {
 } from "@/lib/format";
 import { money, useUser } from "@/lib/shop";
 import {
-  Alert, EmptyState, LoadingBlock, PageHeader, Skeleton, Stars, StatusBadge,
+  Alert, AppIcon, EmptyState, LoadingBlock, PageHeader, Skeleton, Stars, StatusBadge,
 } from "@/components/ui";
 
 type Item = Order["items"][number];
@@ -110,7 +110,7 @@ export default function OrdersPage() {
           subtitle="Sign in with a customer account to see your order history, track live orders, and leave reviews."
         />
         <div className="panel">
-          <EmptyState icon="🔐" title={user ? "Customer account required" : "Sign in to see your orders"}>
+          <EmptyState icon="dish" title={user ? "Customer account required" : "Sign in to see your orders"}>
             <p>
               {user
                 ? "You are signed in with a staff account. Sign out from the header, then sign in as a customer."
@@ -163,7 +163,7 @@ export default function OrdersPage() {
       )}
 
       {orders?.length === 0 && (
-        <EmptyState icon="🧾" title="No orders yet">
+        <EmptyState icon="dish" title="No orders yet">
           <p>When you place your first order it will appear here, with live tracking and easy edits.</p>
           <Link className="btn btn-primary" href="/">Browse the menu</Link>
         </EmptyState>
@@ -182,12 +182,12 @@ export default function OrdersPage() {
                 <div className="order-head">
                   <div>
                     <p className="order-id">
-                      <Link className="link" href={`/tracking/${order.id}`}>Order #{order.id.slice(0, 8)}</Link>
+                  <Link className="btn btn-secondary btn-sm" href={`/tracking/${order.id}`}><AppIcon name="receipt" />Track order</Link>
                     </p>
                     <div className="order-meta">
                       <StatusBadge tone={orderStatusTone(order.status)}>{statusLabel(order.status)}</StatusBadge>
                       <span>{formatDateTime(order.created_at)}</span>
-                      <span>{order.pickup_delivery === "delivery" ? "🛵 Delivery" : "🛍️ Pickup"}</span>
+                      <span><AppIcon name={order.pickup_delivery === "delivery" ? "dish" : "receipt"} /> {order.pickup_delivery === "delivery" ? "Delivery" : "Pickup"}</span>
                       {order.payment_status && (
                         <StatusBadge tone={paymentTone(order.payment_status)}>{paymentLabel(order.payment_status)}</StatusBadge>
                       )}
@@ -235,7 +235,7 @@ export default function OrdersPage() {
                 )}
 
                 <div className="order-actions">
-                  <Link className="btn btn-secondary btn-sm" href={`/tracking/${order.id}`}>📍 Track order</Link>
+                  <Link className="btn btn-secondary btn-sm" href={`/tracking/${order.id}`}><AppIcon name="receipt" />Track order</Link>
                   {canCancel && (
                     <button
                       type="button"

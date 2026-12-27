@@ -57,7 +57,7 @@ export default function ReviewsPage() {
       )}
 
       {reviews?.length === 0 && (
-        <EmptyState icon="⭐" title="No published reviews yet">
+        <EmptyState icon="dish" title="No published reviews yet">
           <p>Reviews are written by customers after a completed order. Be the first to share how your meal was.</p>
           <Link className="btn btn-primary" href="/">Browse the menu</Link>
         </EmptyState>

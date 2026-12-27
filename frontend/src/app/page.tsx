@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { api, messageOf, type Food, type Portion } from "@/lib/api";
-import { portionLabel } from "@/lib/format";
+import Image from "next/image";
+import { api, messageOf, type Food, type Portion, type PublicReview } from "@/lib/api";
+import { formatDate, portionLabel } from "@/lib/format";
 import { money, saveCart, useCart, useUser, type CartItem } from "@/lib/shop";
-import { Alert, DishVisual, EmptyState, Notice, Skeleton } from "@/components/ui";
+import { Alert, AppIcon, DishVisual, EmptyState, Notice, Skeleton, Stars } from "@/components/ui";
 
 const PORTIONS: Portion[] = ["regular", "large", "family"];
 
@@ -129,6 +130,9 @@ export default function HomePage() {
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [retryKey, setRetryKey] = useState(0);
+  const [reviews, setReviews] = useState<PublicReview[] | null>(null);
+  const [reviewError, setReviewError] = useState("");
+  const [reviewRetryKey, setReviewRetryKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -144,6 +148,16 @@ export default function HomePage() {
       });
     return () => { active = false; };
   }, [retryKey]);
+
+  useEffect(() => {
+    let active = true;
+    api.publicReviews().then((result) => {
+      if (active) { setReviews(result); setReviewError(""); }
+    }).catch((err: unknown) => {
+      if (active) setReviewError(messageOf(err, "Customer reviews could not be loaded."));
+    });
+    return () => { active = false; };
+  }, [reviewRetryKey]);
 
   function add(item: CartItem) {
     const items = cart ?? [];
@@ -180,6 +194,7 @@ export default function HomePage() {
       .reduce((sum, option) => sum + option.price_delta, 0)), 0) ?? 0;
   const filtering = Boolean(category || query.trim());
   const signedInCustomer = user?.role === "customer";
+  const featuredFoods = (foods ?? []).filter((food) => food.is_available).slice(0, 3);
 
   function clearFilters() {
     setCategory("");
@@ -209,14 +224,37 @@ export default function HomePage() {
                 <li><span className="dot" aria-hidden="true" />Live order tracking</li>
               </ul>
             </div>
-            <div className="hero-art" aria-hidden="true">
-              <div className="hero-plate hero-plate-lg">🍛</div>
-              <div className="hero-plate hero-plate-sm">🫓</div>
-              <div className="hero-plate hero-plate-xs">☕</div>
-              <span className="hero-tag"><span aria-hidden="true">🔥</span> <strong>Fresh</strong> off the stove</span>
+            <div className="hero-art">
+              <Image
+                className="hero-photo"
+                src="/images/dhaba-hero.png"
+                alt="Pakistani chicken karahi, naan, chutney and onion served for sharing"
+                fill
+                priority
+                sizes="(max-width: 720px) 100vw, 38vw"
+              />
+              <span className="hero-tag"><strong>Fresh</strong> off the stove</span>
             </div>
           </div>
         </section>
+
+        {featuredFoods.length > 0 && (
+          <section className="featured-section mb-10" aria-labelledby="featured-heading">
+            <div className="section-intro">
+              <div>
+                <p className="eyebrow">Fresh from our kitchen</p>
+                <h2 id="featured-heading" className="section-title">Featured from the menu</h2>
+                <p className="section-copy">A few dishes to get you started. See the full menu for every available choice.</p>
+              </div>
+              <a className="link" href="#menu">View full menu</a>
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {featuredFoods.map((food) => (
+                <MenuCard key={`featured-${food.id}`} food={food} categoryName={categoryNames.get(food.category_id) ?? "From the kitchen"} add={add} />
+              ))}
+            </div>
+          </section>
+        )}
 
         <section id="menu" aria-labelledby="menu-heading">
           <div className="menu-toolbar">
@@ -227,7 +265,7 @@ export default function HomePage() {
             </div>
             <label className="search-box">
               <span className="sr-only">Search the menu</span>
-              <span className="search-icon" aria-hidden="true">🔍</span>
+              <AppIcon name="search" className="search-icon" />
               <input
                 type="search"
                 placeholder="Search dishes…"
@@ -294,7 +332,7 @@ export default function HomePage() {
           )}
 
           {foods && visibleFoods.length === 0 && (
-            <EmptyState icon="🔍" title={filtering ? "No dishes match your filters" : "The menu is being prepared"}>
+            <EmptyState icon="dish" title={filtering ? "No dishes match your filters" : "The menu is being prepared"}>
               <p>{filtering ? "Try a different keyword or pick another category." : "Please check back shortly — the kitchen is updating today's dishes."}</p>
               {filtering && (
                 <button type="button" className="btn btn-primary" onClick={clearFilters}>Show all dishes</button>
@@ -314,6 +352,40 @@ export default function HomePage() {
               ))}
             </div>
           )}
+        </section>
+
+        <section className="restaurant-story my-12" aria-labelledby="story-heading">
+          <div className="story-mark" aria-hidden="true">D</div>
+          <div>
+            <p className="eyebrow">A little about us</p>
+            <h2 id="story-heading" className="section-title">Comfort food, made with care.</h2>
+            <p className="section-copy">Dhaba Express brings familiar desi favourites to your table, cooked fresh to order and made your way. Choose your portion, add the extras you like, and collect your meal when it is ready.</p>
+            <ul className="story-points">
+              <li><AppIcon name="check" />Prepared by the kitchen after your order</li>
+              <li><AppIcon name="check" />Pickup with cash payment</li>
+              <li><AppIcon name="check" />Track updates from confirmed staff actions</li>
+            </ul>
+          </div>
+        </section>
+
+        <section className="home-reviews mb-12" aria-labelledby="reviews-heading">
+          <div className="section-intro">
+            <div>
+              <p className="eyebrow">From completed orders</p>
+              <h2 id="reviews-heading" className="section-title">Verified customer reviews</h2>
+            </div>
+            <Link className="link" href="/reviews">Read all reviews</Link>
+          </div>
+          {reviewError && <div className="review-load-error"><Alert>Reviews could not be loaded. {reviewError}</Alert><button type="button" className="btn btn-secondary btn-sm" onClick={() => { setReviewError(""); setReviewRetryKey((key) => key + 1); }}>Try again</button></div>}
+          {!reviews && !reviewError && <p role="status" className="loading-row"><span className="spinner" aria-hidden="true" />Loading customer reviews…</p>}
+          {reviews?.length === 0 && <EmptyState icon="star" title="No published reviews yet"><p>Reviews appear here after customers complete an order and share their experience.</p></EmptyState>}
+          {!!reviews?.length && <div className="review-grid">
+            {reviews.slice(0, 3).map((review, index) => <article className="review-card panel" key={`${review.created_at}-${index}`}>
+              <Stars rating={review.rating} />
+              <p className="review-comment">{review.comment || "A customer left a rating for their completed order."}</p>
+              <p className="review-date">Verified order · {formatDate(review.created_at)}</p>
+            </article>)}
+          </div>}
         </section>
       </div>
 

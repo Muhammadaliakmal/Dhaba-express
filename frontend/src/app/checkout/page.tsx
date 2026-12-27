@@ -8,25 +8,25 @@ import {
 } from "@/lib/api";
 import { portionLabel } from "@/lib/format";
 import { lineTotal, money, saveCart, useCart, useUser } from "@/lib/shop";
-import { Alert, EmptyState, LoadingBlock, Notice, PageHeader } from "@/components/ui";
+import { Alert, AppIcon, EmptyState, LoadingBlock, Notice, PageHeader, type IconName } from "@/components/ui";
 
 type Quote = OrderTotals & { customization_cents: number };
 
 const FULFILLMENT_OPTIONS: Array<{
-  value: Fulfillment; icon: string; title: string; desc: string;
+  value: Fulfillment; icon: IconName; title: string; desc: string;
 }> = [
-  { value: "pickup", icon: "🛍️", title: "Pickup", desc: "Collect from the counter when your order is ready." },
-  { value: "delivery", icon: "🛵", title: "Delivery", desc: "We bring it to your door. Fee depends on distance." },
+  { value: "pickup", icon: "receipt", title: "Pickup", desc: "Collect from the counter when your order is ready." },
+  { value: "delivery", icon: "dish", title: "Delivery", desc: "We bring it to your door. Fee depends on distance." },
 ];
 
-const PICKUP_METHODS: Array<{ value: PaymentMethod; icon: string; title: string; desc: string }> = [
-  { value: "pickup", icon: "💵", title: "Cash at pickup", desc: "Pay the full amount at the counter when you collect." },
-  { value: "advance_deposit", icon: "🏪", title: "Advance cash deposit", desc: "Deposit cash at the restaurant before pickup." },
+const PICKUP_METHODS: Array<{ value: PaymentMethod; icon: IconName; title: string; desc: string }> = [
+  { value: "pickup", icon: "cash", title: "Cash at pickup", desc: "Pay the full amount at the counter when you collect." },
+  { value: "advance_deposit", icon: "grid", title: "Advance cash deposit", desc: "Deposit cash at the restaurant before pickup." },
 ];
 
-const DELIVERY_METHODS: Array<{ value: PaymentMethod; icon: string; title: string; desc: string }> = [
-  { value: "cod", icon: "💵", title: "Cash on delivery", desc: "Pay the rider in cash when your order arrives." },
-  { value: "advance_deposit", icon: "🏪", title: "Advance cash deposit", desc: "Deposit cash at the restaurant before delivery." },
+const DELIVERY_METHODS: Array<{ value: PaymentMethod; icon: IconName; title: string; desc: string }> = [
+  { value: "cod", icon: "cash", title: "Cash on delivery", desc: "Pay the rider in cash when your order arrives." },
+  { value: "advance_deposit", icon: "grid", title: "Advance cash deposit", desc: "Deposit cash at the restaurant before delivery." },
 ];
 
 export default function CheckoutPage() {
@@ -68,7 +68,7 @@ export default function CheckoutPage() {
       <main className="page-shell page-shell-narrow">
         <PageHeader eyebrow="Almost there" title="Checkout" back={{ href: "/cart", label: "Back to bag" }} />
         <div className="panel">
-          <EmptyState icon="🔐" title="A customer account is needed to place an order">
+          <EmptyState icon="dish" title="A customer account is needed to place an order">
             <p>
               {user
                 ? "You are signed in with a staff account. Sign out from the header, then sign in as a customer (or create a new account) to continue."
@@ -90,7 +90,7 @@ export default function CheckoutPage() {
       <main className="page-shell page-shell-narrow">
         <PageHeader eyebrow="Almost there" title="Checkout" back={{ href: "/cart", label: "Back to bag" }} />
         <div className="panel">
-          <EmptyState icon="🛍️" title="Your bag is empty">
+          <EmptyState icon="dish" title="Your bag is empty">
             <p>Add a dish from the menu before heading to checkout.</p>
             <Link className="btn btn-primary" href="/">Browse the menu</Link>
           </EmptyState>
@@ -164,7 +164,7 @@ export default function CheckoutPage() {
                       disabled={disabled}
                       onChange={() => chooseFulfillment(option.value)}
                     />
-                    <span className="choice-icon" aria-hidden="true">{option.icon}</span>
+                    <span className="choice-icon" aria-hidden="true"><AppIcon name={option.icon} /></span>
                     <span>
                       <span className="choice-title">{option.title}</span>
                       <span className="choice-desc">{option.desc}</span>
@@ -210,7 +210,7 @@ export default function CheckoutPage() {
                     checked={method === option.value}
                     onChange={() => setMethod(option.value)}
                   />
-                  <span className="choice-icon" aria-hidden="true">{option.icon}</span>
+                    <span className="choice-icon" aria-hidden="true"><AppIcon name={option.icon} /></span>
                   <span>
                     <span className="choice-title">{option.title}</span>
                     <span className="choice-desc">{option.desc}</span>

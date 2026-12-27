@@ -4,10 +4,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { initials, roleLabel } from "@/lib/format";
+import { AppIcon, type IconName } from "@/components/ui";
 import { signOut, useCart, useUser } from "@/lib/shop";
 import { roleHome } from "@/lib/workspaces";
 
-type NavItem = { href: string; label: string; icon: string };
+type NavItem = { href: string; label: string; icon: IconName };
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -19,37 +20,37 @@ export function SiteHeader() {
 
   const items: NavItem[] = user?.role === "admin"
     ? [
-        { href: "/admin", label: "Dashboard", icon: "▦" },
-        { href: "/admin/orders", label: "Orders", icon: "🧾" },
-        { href: "/admin/manage", label: "Management", icon: "⚙" },
-        { href: "/admin/support", label: "Support", icon: "💬" },
-        { href: "/admin/manage/reviews", label: "Reviews", icon: "★" },
-        { href: "/notifications", label: "Inbox", icon: "🔔" },
+        { href: "/admin", label: "Dashboard", icon: "grid" },
+        { href: "/admin/orders", label: "Orders", icon: "receipt" },
+        { href: "/admin/manage", label: "Management", icon: "settings" },
+        { href: "/admin/support", label: "Support", icon: "chat" },
+        { href: "/admin/manage/reviews", label: "Reviews", icon: "star" },
+        { href: "/notifications", label: "Inbox", icon: "bell" },
       ]
     : user?.role === "kitchen_staff"
       ? [
-          { href: "/kitchen", label: "Kitchen", icon: "🔥" },
-          ...(user.can_verify_cash ? [{ href: "/kitchen/cash", label: "Cash desk", icon: "💵" }] : []),
-          { href: "/notifications", label: "Inbox", icon: "🔔" },
+          { href: "/kitchen", label: "Kitchen", icon: "flame" },
+          ...(user.can_verify_cash ? [{ href: "/kitchen/cash", label: "Cash desk", icon: "cash" as const }] : []),
+          { href: "/notifications", label: "Inbox", icon: "bell" },
         ]
       : user?.role === "staff"
         ? [
-            { href: "/staff", label: "Assigned tasks", icon: "▦" },
-            { href: "/staff/history", label: "History", icon: "🧾" },
-            ...(user.can_verify_cash ? [{ href: "/staff/cash", label: "Cash desk", icon: "💵" }] : []),
+            { href: "/staff", label: "Assigned tasks", icon: "grid" },
+            { href: "/staff/history", label: "History", icon: "receipt" },
+            ...(user.can_verify_cash ? [{ href: "/staff/cash", label: "Cash desk", icon: "cash" as const }] : []),
           ]
       : user?.role === "customer"
         ? [
-            { href: "/", label: "Menu", icon: "🍽" },
-            { href: "/orders", label: "My orders", icon: "🧾" },
-            { href: "/support", label: "Support", icon: "💬" },
-            { href: "/reviews", label: "Reviews", icon: "★" },
-            { href: "/notifications", label: "Inbox", icon: "🔔" },
-            { href: "/profile", label: "Profile", icon: "👤" },
+            { href: "/", label: "Menu", icon: "dish" },
+            { href: "/orders", label: "My orders", icon: "receipt" },
+            { href: "/support", label: "Support", icon: "chat" },
+            { href: "/reviews", label: "Reviews", icon: "star" },
+            { href: "/notifications", label: "Inbox", icon: "bell" },
+            { href: "/profile", label: "Profile", icon: "profile" },
           ]
         : [
-            { href: "/", label: "Menu", icon: "🍽" },
-            { href: "/reviews", label: "Reviews", icon: "★" },
+            { href: "/", label: "Menu", icon: "dish" },
+            { href: "/reviews", label: "Reviews", icon: "star" },
           ];
 
   function handleSignOut() {
@@ -89,7 +90,7 @@ export function SiteHeader() {
                   aria-current={current ? "page" : undefined}
                   onClick={() => setOpen(false)}
                 >
-                  <span aria-hidden="true">{item.icon}</span>
+                  <AppIcon name={item.icon} />
                   {item.label}
                 </Link>
               );
@@ -117,7 +118,6 @@ export function SiteHeader() {
             {!user && <Link className="site-signup-link" href="/register">Create account</Link>}
             {showCart && (
               <Link className="site-cart-link" href="/cart" aria-label={`Shopping bag, ${count} ${count === 1 ? "item" : "items"}`}>
-                <span aria-hidden="true">🛍</span>
                 <span>Bag</span>
                 <span className="site-cart-count">{count}</span>
               </Link>

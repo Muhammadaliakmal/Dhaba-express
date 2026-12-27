@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { api, messageOf, type Notification } from "@/lib/api";
 import { formatDateTime, timeAgo } from "@/lib/format";
 import { useUser } from "@/lib/shop";
-import { Alert, EmptyState, LoadingBlock, PageHeader, Skeleton, StatusBadge } from "@/components/ui";
+import { Alert, AppIcon, EmptyState, LoadingBlock, PageHeader, Skeleton, StatusBadge } from "@/components/ui";
 
 export default function NotificationsPage() {
   const user = useUser();
@@ -75,7 +75,7 @@ export default function NotificationsPage() {
       <main className="page-shell page-shell-narrow">
         <PageHeader eyebrow="Your inbox" title="Notifications" subtitle="Order updates and messages from Dhaba Express appear here." />
         <div className="panel">
-          <EmptyState icon="🔔" title="Sign in to view notifications">
+          <EmptyState icon="dish" title="Sign in to view notifications">
             <p>Sign in to see order updates and messages from the restaurant.</p>
             <Link className="btn btn-primary" href="/login?next=/notifications">Sign in</Link>
           </EmptyState>
@@ -153,7 +153,7 @@ export default function NotificationsPage() {
       )}
 
       {items?.length === 0 && (
-        <EmptyState icon={unreadOnly ? "✅" : "📭"} title={unreadOnly ? "No unread notifications" : "You're all caught up"}>
+        <EmptyState icon={unreadOnly ? "check" : "bell"} title={unreadOnly ? "No unread notifications" : "You're all caught up"}>
           <p>{unreadOnly ? "Switch to All notifications to see messages you have already read." : "Order updates and messages from the restaurant will appear here."}</p>
           {unreadOnly && (
             <button type="button" className="btn btn-secondary" onClick={() => { setItems(null); setUnreadOnly(false); }}>Show all notifications</button>
@@ -167,7 +167,7 @@ export default function NotificationsPage() {
             const isUnread = !item.read_at;
             return (
               <li key={item.id} className="panel notification-card" data-unread={isUnread ? "true" : "false"}>
-                <span className="notification-icon" aria-hidden="true">{item.order_id ? "📦" : "🔔"}</span>
+                <span className="notification-icon" aria-hidden="true"><AppIcon name={item.order_id ? "receipt" : "bell"} /></span>
                 <div className="notification-body">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="notification-title">{item.title}</h2>

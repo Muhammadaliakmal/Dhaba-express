@@ -7,16 +7,16 @@ import { api, messageOf, type User } from "@/lib/api";
 import { initials, roleLabel } from "@/lib/format";
 import { roleHome } from "@/lib/workspaces";
 import { signOut, useUser } from "@/lib/shop";
-import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from "@/components/ui";
+import { Alert, AppIcon, EmptyState, LoadingBlock, PageHeader, StatusBadge, type IconName } from "@/components/ui";
 
-type QuickLink = { href: string; icon: string; title: string; desc: string };
+type QuickLink = { href: string; icon: IconName; title: string; desc: string };
 
 const CUSTOMER_LINKS: QuickLink[] = [
-  { href: "/orders", icon: "🧾", title: "My orders", desc: "Track live orders and see your history" },
-  { href: "/notifications", icon: "🔔", title: "Inbox", desc: "Updates about your orders and offers" },
-  { href: "/support", icon: "💬", title: "Support", desc: "Ask a question or report an issue" },
-  { href: "/reviews", icon: "★", title: "Reviews", desc: "See what other customers are saying" },
-  { href: "/", icon: "🍽", title: "Browse the menu", desc: "Start a new order" },
+  { href: "/orders", icon: "receipt", title: "My orders", desc: "Track live orders and see your history" },
+  { href: "/notifications", icon: "bell", title: "Inbox", desc: "Updates about your orders and offers" },
+  { href: "/support", icon: "chat", title: "Support", desc: "Ask a question or report an issue" },
+  { href: "/reviews", icon: "star", title: "Reviews", desc: "See what other customers are saying" },
+  { href: "/", icon: "dish", title: "Browse the menu", desc: "Start a new order" },
 ];
 
 export default function ProfilePage() {
@@ -56,7 +56,7 @@ export default function ProfilePage() {
       <main className="page-shell page-shell-narrow">
         <PageHeader eyebrow="Your account" title="Profile" subtitle="Your account details and shortcuts in one place." />
         <div className="panel">
-          <EmptyState icon="👤" title="Sign in to view your profile">
+          <EmptyState icon="dish" title="Sign in to view your profile">
             <p>Sign in with your Dhaba Express account to see your details.</p>
             <Link className="btn btn-primary" href="/login?next=/profile">Sign in</Link>
           </EmptyState>
@@ -68,23 +68,23 @@ export default function ProfilePage() {
   const shown = profile ?? user;
   const links: QuickLink[] = shown.role === "admin"
     ? [
-        { href: "/admin", icon: "▦", title: "Admin dashboard", desc: "Revenue, orders, and tax settings" },
-        { href: "/admin/orders", icon: "🧾", title: "Manage orders", desc: "Status updates and cash confirmation" },
-        { href: "/admin/manage", icon: "⚙", title: "Restaurant management", desc: "Menu, stock, staff, reports, and more" },
-        { href: "/notifications", icon: "🔔", title: "Inbox", desc: "Low-stock and order alerts" },
+        { href: "/admin", icon: "grid", title: "Admin dashboard", desc: "Revenue, orders, and tax settings" },
+        { href: "/admin/orders", icon: "receipt", title: "Manage orders", desc: "Status updates and cash confirmation" },
+        { href: "/admin/manage", icon: "settings", title: "Restaurant management", desc: "Menu, stock, staff, reports, and more" },
+        { href: "/notifications", icon: "bell", title: "Inbox", desc: "Low-stock and order alerts" },
       ]
     : shown.role === "kitchen_staff"
       ? [
-          { href: "/kitchen", icon: "🔥", title: "Kitchen board", desc: "Queue and stove workload" },
+          { href: "/kitchen", icon: "flame", title: "Kitchen board", desc: "Queue and stove workload" },
           ...(shown.can_verify_cash
-            ? [{ href: "/kitchen/cash", icon: "💵", title: "Cash desk", desc: "Confirm and reconcile cash payments" }]
+            ? [{ href: "/kitchen/cash", icon: "cash", title: "Cash desk", desc: "Confirm and reconcile cash payments" } as QuickLink]
             : []),
-          { href: "/notifications", icon: "🔔", title: "Inbox", desc: "Operational alerts" },
+          { href: "/notifications", icon: "bell", title: "Inbox", desc: "Operational alerts" },
         ]
       : shown.role === "staff" ? [
-          { href: "/staff", icon: "▦", title: "Assigned tasks", desc: "Order handoffs and dispatch work" },
-          { href: "/staff/history", icon: "🧾", title: "Task history", desc: "Previous order assignments" },
-          ...(shown.can_verify_cash ? [{ href: "/staff/cash", icon: "💵", title: "Cash desk", desc: "Record and reconcile receipts" }] : []),
+          { href: "/staff", icon: "grid", title: "Assigned tasks", desc: "Order handoffs and dispatch work" },
+          { href: "/staff/history", icon: "receipt", title: "Task history", desc: "Previous order assignments" },
+          ...(shown.can_verify_cash ? [{ href: "/staff/cash", icon: "cash" as const, title: "Cash desk", desc: "Record and reconcile receipts" }] : []),
         ] : CUSTOMER_LINKS;
 
   return (
@@ -152,7 +152,7 @@ export default function ProfilePage() {
         <div className="quick-grid">
           {links.map((link) => (
             <Link className="quick-link" href={link.href} key={link.href}>
-              <span className="quick-link-icon" aria-hidden="true">{link.icon}</span>
+              <span className="quick-link-icon" aria-hidden="true"><AppIcon name={link.icon} /></span>
               <span>
                 <strong>{link.title}</strong>
                 <span>{link.desc}</span>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { portionLabel } from "@/lib/format";
 import { lineTotal, money, saveCart, useCart, useUser, type CartItem } from "@/lib/shop";
-import { DishVisual, EmptyState, LoadingBlock, Notice, PageHeader } from "@/components/ui";
+import { AppIcon, DishVisual, EmptyState, LoadingBlock, Notice, PageHeader } from "@/components/ui";
 
 function unitPrice(item: CartItem) {
   return item.food.price + (item.food.customizations ?? [])
@@ -49,7 +49,7 @@ export default function CartPage() {
       {!cart && <LoadingBlock label="Loading your bag…" />}
 
       {cart?.length === 0 && (
-        <EmptyState icon="🛍️" title="Your bag is waiting for something good">
+        <EmptyState icon="dish" title="Your bag is waiting for something good">
           <p>Browse the menu, pick your favourites, and they will show up here.</p>
           <Link className="btn btn-primary" href="/">Browse the menu</Link>
         </EmptyState>
@@ -157,7 +157,7 @@ export default function CartPage() {
               )}
             </div>
             {user?.role === "customer" && (
-              <p className="muted-sm mt-3">💵 Cash only — pay at pickup or on delivery. You will review the exact total, including tax, before placing the order.</p>
+              <p className="muted-sm mt-3"><AppIcon name="cash" /> Cash only — pay at pickup or on delivery. You will review the exact total, including tax, before placing the order.</p>
             )}
           </aside>
         </div>

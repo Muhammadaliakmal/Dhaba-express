@@ -8,7 +8,7 @@ import {
   portionLabel, statusLabel,
 } from "@/lib/format";
 import { money } from "@/lib/shop";
-import { Alert, EmptyState, PageHeader, Skeleton, StatusBadge } from "@/components/ui";
+import { Alert, AppIcon, EmptyState, PageHeader, Skeleton, StatusBadge } from "@/components/ui";
 
 type Filter = "all" | "active" | "completed" | "cancelled";
 
@@ -89,7 +89,7 @@ export default function AdminOrdersPage() {
         back={{ href: "/admin", label: "Admin dashboard" }}
         actions={
           <>
-            <Link className="btn btn-secondary btn-sm" href="/admin/cash">💵 Cash desk</Link>
+            <Link className="btn btn-secondary btn-sm" href="/admin/cash"><AppIcon name="cash" />Cash desk</Link>
             <button type="button" className="btn btn-secondary btn-sm" onClick={reload}>↻ Refresh</button>
           </>
         }
@@ -134,7 +134,7 @@ export default function AdminOrdersPage() {
       )}
 
       {orders && visible.length === 0 && (
-        <EmptyState icon="🧾" title="No orders in this view">
+        <EmptyState icon="receipt" title="No orders in this view">
           <p>
             {filter === "all" && offset === 0 ? "New customer orders will appear here." : "Choose another stage or page."}
           </p>
@@ -164,7 +164,7 @@ export default function AdminOrdersPage() {
                     <div className="order-meta">
                       <StatusBadge tone={orderStatusTone(order.status)}>{statusLabel(order.status)}</StatusBadge>
                       <span title={order.id}>{formatDateTime(order.created_at)}</span>
-                      <span>{order.pickup_delivery === "delivery" ? "🛵 Delivery" : "🛍️ Pickup"}</span>
+                      <span>{order.pickup_delivery === "delivery" ? "Delivery" : "Pickup"}</span>
                       {order.payment_status && (
                         <StatusBadge tone={paymentTone(order.payment_status)}>{paymentLabel(order.payment_status)}</StatusBadge>
                       )}
@@ -191,7 +191,7 @@ export default function AdminOrdersPage() {
 
                 {order.delivery_address && (
                   <p className="m-0 rounded-xl bg-[var(--paper-deep)] px-3 py-2 text-sm text-ink-soft">
-                    📍 <strong>Deliver to:</strong> {order.delivery_address}
+                    <strong>Deliver to</strong> {order.delivery_address}
                   </p>
                 )}
 
