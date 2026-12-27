@@ -83,7 +83,7 @@ export default function CashDeskPage() {
     }
   }
 
-  function selectForReconciliation(payment: Payment) {
+  function fillReconciliation(payment: Payment) {
     setOrderId(payment.order_id);
     setAmount((payment.amount_cents / 100).toFixed(2));
     document.getElementById("reconcile-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -103,7 +103,7 @@ export default function CashDeskPage() {
       <main className="page-shell page-shell-narrow">
         <PageHeader eyebrow="Cash desk" title="Cash desk" back={{ href: "/login", label: "Sign in" }} />
         <div className="panel">
-          <EmptyState icon="dish" title="Staff sign in required">
+          <EmptyState icon="cash" title="Staff sign in required">
             <p>Sign in with an administrator or cash-authorized kitchen staff account to use the cash desk.</p>
             <Link className="btn btn-primary" href="/login?next=/kitchen/cash">Staff sign in</Link>
           </EmptyState>
@@ -117,7 +117,7 @@ export default function CashDeskPage() {
       <main className="page-shell page-shell-narrow">
         <PageHeader eyebrow="Cash desk" title="Cash desk" back={{ href: "/kitchen", label: "Back to kitchen" }} />
         <div className="panel">
-          <EmptyState icon="dish" title="Cash verification permission is required">
+          <EmptyState icon="lock" title="Cash verification permission is required">
             <p>Your account does not have permission to record or reconcile cash payments. Ask an administrator to grant access from Restaurant management → Staff.</p>
             <Link className="btn btn-secondary" href={session.role === "admin" ? "/admin" : "/kitchen"}>Back to dashboard</Link>
           </EmptyState>
@@ -213,7 +213,7 @@ export default function CashDeskPage() {
                           type="button"
                           className="btn btn-secondary btn-sm"
                           disabled={busyId !== ""}
-                          onClick={() => selectForReconciliation(payment)}
+                          onClick={() => fillReconciliation(payment)}
                         >
                           Use in reconciliation
                         </button>
