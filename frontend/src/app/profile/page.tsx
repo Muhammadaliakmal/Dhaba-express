@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, messageOf, type User } from "@/lib/api";
 import { initials, roleLabel } from "@/lib/format";
+import { roleHome } from "@/lib/workspaces";
 import { signOut, useUser } from "@/lib/shop";
 import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from "@/components/ui";
 
@@ -80,7 +81,11 @@ export default function ProfilePage() {
             : []),
           { href: "/notifications", icon: "🔔", title: "Inbox", desc: "Operational alerts" },
         ]
-      : CUSTOMER_LINKS;
+      : shown.role === "staff" ? [
+          { href: "/staff", icon: "▦", title: "Assigned tasks", desc: "Order handoffs and dispatch work" },
+          { href: "/staff/history", icon: "🧾", title: "Task history", desc: "Previous order assignments" },
+          ...(shown.can_verify_cash ? [{ href: "/staff/cash", icon: "💵", title: "Cash desk", desc: "Record and reconcile receipts" }] : []),
+        ] : CUSTOMER_LINKS;
 
   return (
     <main className="page-shell">
@@ -88,7 +93,7 @@ export default function ProfilePage() {
         eyebrow="Your account"
         title="Profile"
         subtitle="Your account details and handy shortcuts."
-        back={shown.role === "customer" ? { href: "/", label: "Back to menu" } : { href: shown.role === "admin" ? "/admin" : "/kitchen", label: "Back to dashboard" }}
+        back={shown.role === "customer" ? { href: "/", label: "Back to menu" } : { href: roleHome(shown.role), label: "Back to dashboard" }}
         actions={<button type="button" className="btn btn-danger btn-sm" onClick={handleSignOut}>Sign out</button>}
       />
 
@@ -127,7 +132,7 @@ export default function ProfilePage() {
             <dt>Account role</dt>
             <dd>{roleLabel(shown.role)}</dd>
           </div>
-          {shown.role === "kitchen_staff" && (
+          {(shown.role === "kitchen_staff" || shown.role === "staff") && (
             <div className="detail-item">
               <dt>Cash verification</dt>
               <dd>{shown.can_verify_cash ? "Allowed" : "Not allowed"}</dd>

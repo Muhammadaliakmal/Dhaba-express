@@ -123,6 +123,7 @@ def require_role(*roles: str):
 require_customer = require_role("customer")
 require_admin = require_role("admin")
 require_kitchen_staff = require_role("kitchen_staff")
+require_staff = require_role("staff")
 
 # User type for type hints
 CurrentUser = Annotated[User, Depends(get_current_user)]

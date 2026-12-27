@@ -1,5 +1,6 @@
 """FIFO kitchen operations on committed order state."""
 
+from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -25,9 +26,23 @@ class KitchenService:
 
     async def get_kitchen_status(self):
         count = await self.order_repo.get_preparing_count()
+        return self._capacity(count, len(await self.get_waiting_queue()))
+
+    async def get_board(self):
+        orders = await self.order_repo.kitchen_board_orders()
+        waiting = [order for order in orders if order.status == "waiting"]
+        active = [order for order in orders if order.status in {"preparing", "cooked"}]
+        ready = sorted((order for order in orders if order.status == "ready"),
+                       key=lambda order: order.updated_at, reverse=True)
+        count = sum(order.status == "preparing" for order in active)
+        return {"waiting": waiting, "active": active, "ready": ready, "status": self._capacity(count, len(waiting)),
+                "checked_at": datetime.now(timezone.utc)}
+
+    @staticmethod
+    def _capacity(count: int, waiting: int):
         return {
             "orders_preparing": count,
-            "orders_waiting": len(await self.get_waiting_queue()),
+            "orders_waiting": waiting,
             "max_simultaneous_preparing": settings.STOVES,
             "slots_available": max(0, settings.STOVES - count),
         }

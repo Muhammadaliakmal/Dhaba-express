@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { initials, roleLabel } from "@/lib/format";
 import { signOut, useCart, useUser } from "@/lib/shop";
+import { roleHome } from "@/lib/workspaces";
 
 type NavItem = { href: string; label: string; icon: string };
 
@@ -21,8 +22,8 @@ export function SiteHeader() {
         { href: "/admin", label: "Dashboard", icon: "▦" },
         { href: "/admin/orders", label: "Orders", icon: "🧾" },
         { href: "/admin/manage", label: "Management", icon: "⚙" },
-        { href: "/support", label: "Support", icon: "💬" },
-        { href: "/reviews", label: "Reviews", icon: "★" },
+        { href: "/admin/support", label: "Support", icon: "💬" },
+        { href: "/admin/manage/reviews", label: "Reviews", icon: "★" },
         { href: "/notifications", label: "Inbox", icon: "🔔" },
       ]
     : user?.role === "kitchen_staff"
@@ -31,6 +32,12 @@ export function SiteHeader() {
           ...(user.can_verify_cash ? [{ href: "/kitchen/cash", label: "Cash desk", icon: "💵" }] : []),
           { href: "/notifications", label: "Inbox", icon: "🔔" },
         ]
+      : user?.role === "staff"
+        ? [
+            { href: "/staff", label: "Assigned tasks", icon: "▦" },
+            { href: "/staff/history", label: "History", icon: "🧾" },
+            ...(user.can_verify_cash ? [{ href: "/staff/cash", label: "Cash desk", icon: "💵" }] : []),
+          ]
       : user?.role === "customer"
         ? [
             { href: "/", label: "Menu", icon: "🍽" },
@@ -117,7 +124,7 @@ export function SiteHeader() {
             )}
             {user && (
               <>
-                <Link className="site-user" href={user.role === "customer" ? "/profile" : user.role === "admin" ? "/admin" : "/kitchen"} aria-label={`${user.username}, ${roleLabel(user.role)}`}>
+                <Link className="site-user" href={user.role === "customer" ? "/profile" : roleHome(user.role)} aria-label={`${user.username}, ${roleLabel(user.role)}`}>
                   <span className="site-avatar" aria-hidden="true">{initials(user.username)}</span>
                   <span className="site-user-meta">
                     <span className="site-user-name">{user.username}</span>

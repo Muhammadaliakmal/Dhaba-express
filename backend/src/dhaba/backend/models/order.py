@@ -1,7 +1,7 @@
 """Order model with status lifecycle."""
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from math import ceil
 from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, JSON, String
 from sqlalchemy.dialects.postgresql import UUID
@@ -80,6 +80,15 @@ class Order(TimestampMixin, UUIDMixin, Base):
     @property
     def estimated_preparation_seconds(self) -> int:
         return ceil(sum(line.quantity * line.food.cook_seconds for line in self.order_items))
+
+    @property
+    def estimated_ready_at(self) -> datetime | None:
+        if self.status != "preparing":
+            return None
+        started = self.updated_at
+        if started.tzinfo is None:
+            started = started.replace(tzinfo=timezone.utc)
+        return started + timedelta(seconds=self.estimated_preparation_seconds)
 
     def __repr__(self) -> str:
         return f"<Order(id={self.id}, status={self.status}, total={self.total_cents})>"

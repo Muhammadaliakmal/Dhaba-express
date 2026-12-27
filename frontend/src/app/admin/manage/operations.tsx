@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { api, messageOf, type Food, type SalesReport, type Zone } from "@/lib/api";
-import { formatDateTime, paymentMethodLabel, reviewStatusTone, titleCase } from "@/lib/format";
+import { formatDateTime, paymentMethodLabel, reviewStatusTone, roleLabel, titleCase } from "@/lib/format";
 import { money } from "@/lib/shop";
 import { Notice, Stars, StatusBadge } from "@/components/ui";
 import { boxClass, buttonClass, Feedback, Field, formValues, inputClass, usePanel } from "./panel";
@@ -23,17 +23,17 @@ export function StaffPanel() {
     const values = formValues(event);
     void run(() => api.createStaff({
       username: String(values.get("username")).trim(), email: String(values.get("email")).trim(),
-      password: String(values.get("password")), role: "kitchen_staff",
+      password: String(values.get("password")), role: String(values.get("role")),
     }), "Staff account created.").then((ok) => { if (ok) form.reset(); });
   }
 
   return (
     <section className={boxClass} aria-labelledby="staff-heading">
       <h2 id="staff-heading" className="panel-title">
-        Kitchen staff {data && <span className="badge" data-tone="neutral">{data.length}</span>}
+        Operational accounts {data && <span className="badge" data-tone="neutral">{data.length}</span>}
       </h2>
       <p className="panel-sub">
-        Kitchen staff accounts see the live order queue. Grant cash verification so someone can confirm and reconcile cash at the counter.
+        Kitchen accounts cook orders. Service staff handle assigned counter and dispatch tasks. Cash access is granted per account.
       </p>
       <Feedback {...panel} loading={!data} />
       <div className="subpanel mb-4">
@@ -42,10 +42,13 @@ export function StaffPanel() {
           <Field label="Username"><input className={inputClass} name="username" required minLength={3} maxLength={50} /></Field>
           <Field label="Email"><input className={inputClass} name="email" type="email" required maxLength={100} /></Field>
           <Field label="Initial password"><input className={inputClass} name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={128} /></Field>
+          <Field label="Role">
+            <select name="role" defaultValue="staff"><option value="staff">Service staff</option><option value="kitchen_staff">Kitchen staff</option></select>
+          </Field>
           <button className={buttonClass} disabled={busy}>Create account</button>
         </form>
       </div>
-      {data?.length === 0 && <p className="muted-sm m-0">No kitchen staff accounts yet — create the first one above.</p>}
+      {data?.length === 0 && <p className="muted-sm m-0">No staff accounts yet.</p>}
       {data?.map((staff) => (
         <div key={staff.id} className="row-card">
           <div>
@@ -53,7 +56,7 @@ export function StaffPanel() {
               {staff.username}
               {!staff.is_active && <StatusBadge tone="neutral">Inactive</StatusBadge>}
             </p>
-            <p className="row-meta">{staff.email}</p>
+            <p className="row-meta">{staff.email} · {roleLabel(staff.role)}</p>
           </div>
           {staff.is_active && (
             <div className="row-actions">
@@ -85,6 +88,12 @@ export function StaffPanel() {
                 Deactivate
               </button>
             </div>
+          )}
+          {!staff.is_active && (
+            <button className="btn btn-secondary btn-sm" disabled={busy} type="button"
+              onClick={() => void run(() => api.staffStatus(staff.id, true), "Staff account reactivated.")}>
+              Reactivate
+            </button>
           )}
         </div>
       ))}

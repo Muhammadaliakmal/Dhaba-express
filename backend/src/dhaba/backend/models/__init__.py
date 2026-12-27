@@ -7,6 +7,7 @@ from dhaba.backend.models.delivery_zone import DeliveryZone
 from dhaba.backend.models.food import Food
 from dhaba.backend.models.ingredient import Ingredient
 from dhaba.backend.models.notification import Notification
+from dhaba.backend.models.operational_task import OperationalTask
 from dhaba.backend.models.order import Order
 from dhaba.backend.models.order_item import OrderItem
 from dhaba.backend.models.payment import Payment
@@ -32,4 +33,5 @@ __all__ = [
     "TaxConfiguration",
     "Review",
     "Notification",
+    "OperationalTask",
 ]

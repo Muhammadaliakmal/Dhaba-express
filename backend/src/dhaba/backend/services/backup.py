@@ -96,12 +96,12 @@ def _digest(path: Path) -> str:
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def _counts(conn) -> dict[str, int]:
+def _counts(conn, tables=None) -> dict[str, int]:
     return {
         name: conn.execute(sql.SQL("SELECT count(*) FROM {}.{}").format(
             sql.Identifier("public"), sql.Identifier(name),
         )).fetchone()[0]
-        for name in sorted(Base.metadata.tables)
+        for name in sorted(Base.metadata.tables if tables is None else tables)
     }
 
 
@@ -213,7 +213,8 @@ def restore_backup(backup_id: UUID, confirmation: str) -> dict:
             raise BackupError("Restore destination is not empty.")
         _run("pg_restore", ["--no-password", "--exit-on-error", "--single-transaction",
                             "--no-owner", "--no-privileges", "--dbname", name, str(archive)], options)
-        counts = _counts(conn)
+        # Older archives contain the table set recorded at backup time.
+        counts = _counts(conn, metadata["record_counts"])
     if counts != metadata["record_counts"]:
         raise BackupError("Restored record counts could not be verified.")
     return {"id": str(backup_id), "database": name, "record_counts": counts}

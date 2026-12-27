@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { roleHome } from "@/lib/workspaces";
 import { api, messageOf, type Food, type Order, type Portion, type Review } from "@/lib/api";
 import {
   formatDateTime, orderStatusTone, paymentLabel, paymentTone, portionLabel, statusLabel,
@@ -117,7 +118,7 @@ export default function OrdersPage() {
             </p>
             {!user
               ? <Link className="btn btn-primary" href="/login?next=/orders">Sign in</Link>
-              : <Link className="btn btn-secondary" href={user.role === "admin" ? "/admin" : "/kitchen"}>Go to your dashboard</Link>}
+              : <Link className="btn btn-secondary" href={roleHome(user.role)}>Go to your dashboard</Link>}
           </EmptyState>
         </div>
       </main>

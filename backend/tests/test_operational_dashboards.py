@@ -1,0 +1,130 @@
+"""Database-backed acceptance for separate kitchen and service workspaces."""
+
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from sqlalchemy import select
+
+from dhaba.backend.models import AuditLog, OperationalTask, Order, Payment
+from tests.test_audit_regressions import auth, cart, login, restaurant
+
+
+async def provision_staff(client, admin, username):
+    created = await client.post("/admin/staff", headers=admin, json={
+        "username": username, "email": f"{username}@example.com", "password": "test-password", "role": "staff",
+    })
+    assert created.status_code == 201, created.text
+    assert created.json()["role"] == "staff"
+    account = await login(client, username)
+    return account["user"]["id"], auth(account["access_token"])
+
+
+async def test_portal_login_and_dashboard_permissions(client, restaurant):
+    admin = auth((await login(client, "admin"))["access_token"])
+    await provision_staff(client, admin, "dispatch")
+    routes = {
+        "admin": ["/admin/dashboard/stats", "/admin/orders", "/admin/menu/categories", "/admin/menu/foods",
+                  "/admin/ingredients", "/admin/recipes", "/admin/staff", "/admin/customers", "/admin/tasks",
+                  "/admin/reviews", "/admin/reports", "/admin/taxes", "/admin/delivery-zones", "/admin/audit"],
+        "staff": ["/staff/tasks", "/staff/tasks?history=true"],
+        "kitchen_staff": ["/kitchen/board", "/kitchen/queue", "/kitchen/active", "/kitchen/status"],
+    }
+    for username, role in [("admin", "admin"), ("kitchen", "kitchen_staff"), ("customer", "customer"), ("dispatch", "staff")]:
+        response = await client.post("/auth/login", json={"username": username, "password": "test-password", "role": role})
+        assert response.status_code == 200, response.text
+        headers = auth(response.json()["access_token"])
+        rejected = await client.post("/auth/login", json={
+            "username": username, "password": "test-password", "role": "staff" if role == "admin" else "admin",
+        })
+        assert rejected.status_code == 403
+        assert "access_token" not in rejected.json()
+        for owner, paths in routes.items():
+            for path in paths:
+                result = await client.get(path, headers=headers)
+                assert result.status_code == (200 if role == owner else 403), (path, role, result.text)
+        assert (await client.get("/support/tickets", headers=headers)).status_code == (200 if role in {"admin", "customer"} else 403)
+        assert (await client.get("/payments/pending", headers=headers)).status_code == (200 if role == "admin" else 403)
+
+    for path in ["/admin/dashboard/stats", "/kitchen/board", "/staff/tasks", "/payments/pending"]:
+        assert (await client.get(path)).status_code == 401
+
+
+async def test_assign_pickup_preserve_fulfillment_authority_and_record_cash(client, restaurant, setup_test_database):
+    food, option, _ = restaurant
+    admin = auth((await login(client, "admin"))["access_token"])
+    kitchen = auth((await login(client, "kitchen"))["access_token"])
+    customer = auth((await login(client, "customer"))["access_token"])
+    staff_id, staff = await provision_staff(client, admin, "counter")
+    second_id, second = await provision_staff(client, admin, "runner")
+    placed = await client.post("/orders", headers=customer, json=cart(food, option, 1, method="pickup"))
+    assert placed.status_code == 201, placed.text
+    order = placed.json()
+    order_id = order["id"]
+    payload = {"order_id": order_id, "assignee_id": staff_id}
+    assert (await client.post("/admin/tasks", headers=admin, json=payload)).status_code == 409
+
+    board = (await client.get("/kitchen/board", headers=kitchen)).json()
+    assert [queued["id"] for queued in board["waiting"]] == [order_id]
+    assert board["waiting"][0]["order_items"][0]["customization_names"]
+    assert board["status"]["slots_available"] == 2
+    assert (await client.post(f"/kitchen/orders/{order_id}/start", headers=staff)).status_code == 403
+    assert (await client.post(f"/kitchen/orders/{order_id}/start", headers=kitchen)).status_code == 200
+    snapshot = (await client.get("/kitchen/board", headers=kitchen)).json()
+    active = snapshot["active"][0]
+    assert active["status"] == "preparing" and active["estimated_ready_at"]
+    assert datetime.fromisoformat(active["estimated_ready_at"]).utcoffset() is not None
+    assert (await client.get("/kitchen/board", headers=kitchen)).json()["active"][0] == active
+    for state in ("cooked", "ready"):
+        result = await client.post(f"/kitchen/orders/{order_id}/update-status", headers=kitchen, json={"status": state})
+        assert result.status_code == 200, result.text
+    recovered = (await client.get("/kitchen/board", headers=kitchen)).json()
+    assert recovered["active"] == [] and recovered["ready"][0]["id"] == order_id
+    assert recovered["ready"][0]["estimated_ready_at"] is None
+
+    result = await client.post("/admin/tasks", headers=admin, json=payload)
+    assert result.status_code == 200, result.text
+    task = result.json()
+    assert task["kind"] == "pickup_handoff" and task["actionable"]
+    assert (await client.post("/admin/tasks", headers=admin, json=payload)).json()["id"] == task["id"]
+    detail = f"/staff/tasks/{task['id']}"
+    assert (await client.get(detail, headers=second)).status_code == 404
+    assert (await client.get(detail, headers=kitchen)).status_code == 403
+    assert (await client.put(f"{detail}/status", headers=staff, json={"status": "completed"})).status_code == 409
+    assert (await client.put(f"{detail}/status", headers=staff, json={"status": "in_progress"})).status_code == 200
+
+    assert (await client.post("/admin/tasks", headers=admin, json={**payload, "assignee_id": second_id})).status_code == 200
+    assert (await client.get(detail, headers=staff)).status_code == 404
+    assert (await client.get(detail, headers=second)).json()["status"] == "assigned"
+    assert [row["id"] for row in (await client.get("/staff/tasks", headers=second)).json()] == [task["id"]]
+    for state in ("in_progress", "completed", "completed"):
+        result = await client.put(f"{detail}/status", headers=second, json={"status": state})
+        assert result.status_code == 200, result.text
+    assert (await client.get("/staff/tasks", headers=second)).json() == []
+    assert (await client.get("/staff/tasks?history=true", headers=second)).json()[0]["status"] == "completed"
+
+    handoff = f"/admin/orders/{order_id}/status"
+    assert (await client.put(handoff, headers=second, json={"status": "picked_up"})).status_code == 403
+    assert (await client.get(f"/orders/{order_id}", headers=customer)).json()["status"] == "ready"
+    assert (await client.put(handoff, headers=admin, json={"status": "picked_up"})).status_code == 200
+    completed = (await client.get("/admin/orders?stage=completed&limit=1", headers=admin)).json()
+    assert [row["id"] for row in completed] == [order_id]
+
+    receipt = {"order_id": order_id, "amount_cents": order["total_cents"], "received_at": datetime.now(timezone.utc).isoformat()}
+    assert (await client.post("/payments/reconcile", headers=second, json=receipt)).status_code == 403
+    assert (await client.put(f"/admin/staff/{second_id}/cash-permission", headers=admin, json={"can_verify_cash": True})).status_code == 200
+    assert len((await client.get(f"/payments/pending?order_id={order_id}", headers=second)).json()) == 1
+    assert (await client.get(f"/payments/pending?order_id={uuid4()}", headers=second)).json() == []
+    recorded = await client.post("/payments/reconcile", headers=second, json=receipt)
+    assert recorded.status_code == 200, recorded.text
+    assert (await client.get(f"/payments/pending?view=receipts&order_id={order_id}", headers=second)).json() == [recorded.json()]
+    assert (await client.put(f"/admin/staff/{second_id}/status", headers=admin, json={"is_active": False})).status_code == 200
+    assert (await client.get("/staff/tasks", headers=second)).status_code == 403
+    assert (await client.put(f"/admin/staff/{second_id}/status", headers=admin, json={"is_active": True})).status_code == 200
+    assert (await client.get("/staff/tasks?history=true", headers=second)).status_code == 200
+
+    async with setup_test_database() as db:
+        assert (await db.scalar(select(Order))).status == "picked_up"
+        assert str((await db.scalar(select(Payment))).receipt_recorded_by) == second_id
+        assert (await db.scalar(select(OperationalTask))).status == "completed"
+        actions = await db.scalars(select(AuditLog.action).where(AuditLog.target_table == "operational_tasks"))
+        assert sorted(actions) == ["task_assigned", "task_assigned", "task_status_updated", "task_status_updated", "task_status_updated"]

@@ -7,8 +7,8 @@ import {
   FINAL_ORDER_STATUSES, formatDateTime, orderStatusTone, paymentLabel, paymentTone,
   portionLabel, statusLabel,
 } from "@/lib/format";
-import { money, useUser } from "@/lib/shop";
-import { Alert, EmptyState, LoadingBlock, PageHeader, Skeleton, StatusBadge } from "@/components/ui";
+import { money } from "@/lib/shop";
+import { Alert, EmptyState, PageHeader, Skeleton, StatusBadge } from "@/components/ui";
 
 type Filter = "all" | "active" | "completed" | "cancelled";
 
@@ -19,31 +19,25 @@ const FILTER_LABELS: Record<Filter, string> = {
   cancelled: "Cancelled / rejected",
 };
 
-function matchesFilter(order: Order, filter: Filter) {
-  if (filter === "all") return true;
-  if (filter === "active") return !FINAL_ORDER_STATUSES.includes(order.status);
-  if (filter === "completed") return ["delivered", "picked_up"].includes(order.status);
-  return ["cancelled", "rejected"].includes(order.status);
-}
+const PAGE_SIZE = 25;
 
 export default function AdminOrdersPage() {
-  const user = useUser();
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [offset, setOffset] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    if (user?.role !== "admin") return;
     let active = true;
-    api.getAdminOrders().then((data) => {
+    api.getAdminOrders({ stage: filter === "all" ? undefined : filter, skip: offset, limit: PAGE_SIZE }).then((data) => {
       if (active) { setOrders(data); setError(""); }
     }).catch((err: unknown) => {
       if (active) setError(messageOf(err, "Could not load orders."));
     });
     return () => { active = false; };
-  }, [user?.id, user?.role, reloadKey]);
+  }, [filter, offset, reloadKey]);
 
   async function update(order: Order, action: string) {
     const shortId = order.id.slice(0, 8);
@@ -64,7 +58,7 @@ export default function AdminOrdersPage() {
       } else {
         await api.updateOrderStatus(order.id, action);
       }
-      setOrders(await api.getAdminOrders());
+      setOrders(await api.getAdminOrders({ stage: filter === "all" ? undefined : filter, skip: offset, limit: PAGE_SIZE }));
     } catch (err: unknown) {
       setError(messageOf(err, "Could not update the order."));
     } finally {
@@ -77,42 +71,14 @@ export default function AdminOrdersPage() {
     setReloadKey((key) => key + 1);
   }
 
-  if (user === undefined) {
-    return (
-      <main className="page-shell">
-        <PageHeader eyebrow="Administration" title="Manage orders" />
-        <LoadingBlock label="Loading session…" />
-      </main>
-    );
+  function changeView(nextFilter: Filter, nextOffset: number) {
+    if (nextFilter === filter && nextOffset === offset) return;
+    setOrders(null);
+    setError("");
+    setFilter(nextFilter);
+    setOffset(nextOffset);
   }
-
-  if (user?.role !== "admin") {
-    return (
-      <main className="page-shell page-shell-narrow">
-        <PageHeader eyebrow="Administration" title="Manage orders" back={{ href: "/login", label: "Sign in" }} />
-        <div className="panel">
-          <EmptyState icon="🔐" title="Administrator sign in required">
-            <p>
-              {user
-                ? "You are signed in with a different account. Sign out from the header, then sign in with an administrator account."
-                : "Sign in with an administrator account to manage customer orders."}
-            </p>
-            {!user
-              ? <Link className="btn btn-primary" href="/login?next=/admin/orders">Administrator sign in</Link>
-              : <Link className="btn btn-secondary" href={user.role === "kitchen_staff" ? "/kitchen" : "/"}>Go back</Link>}
-          </EmptyState>
-        </div>
-      </main>
-    );
-  }
-
-  const counts: Record<Filter, number> = {
-    all: orders?.length ?? 0,
-    active: orders?.filter((order) => matchesFilter(order, "active")).length ?? 0,
-    completed: orders?.filter((order) => matchesFilter(order, "completed")).length ?? 0,
-    cancelled: orders?.filter((order) => matchesFilter(order, "cancelled")).length ?? 0,
-  };
-  const visible = (orders ?? []).filter((order) => matchesFilter(order, filter));
+  const visible = orders ?? [];
 
   return (
     <main className="page-shell">
@@ -123,7 +89,7 @@ export default function AdminOrdersPage() {
         back={{ href: "/admin", label: "Admin dashboard" }}
         actions={
           <>
-            <Link className="btn btn-secondary btn-sm" href="/kitchen/cash">💵 Cash desk</Link>
+            <Link className="btn btn-secondary btn-sm" href="/admin/cash">💵 Cash desk</Link>
             <button type="button" className="btn btn-secondary btn-sm" onClick={reload}>↻ Refresh</button>
           </>
         }
@@ -136,9 +102,10 @@ export default function AdminOrdersPage() {
             type="button"
             className="chip"
             aria-pressed={filter === key}
-            onClick={() => setFilter(key)}
+            onClick={() => changeView(key, 0)}
+            disabled={!!busyId}
           >
-            {FILTER_LABELS[key]} <span className="chip-count">{counts[key]}</span>
+            {FILTER_LABELS[key]}
           </button>
         ))}
       </div>
@@ -167,14 +134,12 @@ export default function AdminOrdersPage() {
       )}
 
       {orders && visible.length === 0 && (
-        <EmptyState icon="🧾" title={orders.length === 0 ? "No orders yet" : "No orders in this view"}>
+        <EmptyState icon="🧾" title="No orders in this view">
           <p>
-            {orders.length === 0
-              ? "When customers check out, their orders will appear here for you to manage."
-              : "Try another stage filter — active orders need the most attention."}
+            {filter === "all" && offset === 0 ? "New customer orders will appear here." : "Choose another stage or page."}
           </p>
-          {orders.length > 0 && (
-            <button type="button" className="btn btn-secondary" onClick={() => setFilter("all")}>Show all orders</button>
+          {filter !== "all" && (
+            <button type="button" className="btn btn-secondary" onClick={() => changeView("all", 0)}>Show all orders</button>
           )}
         </EmptyState>
       )}
@@ -183,9 +148,10 @@ export default function AdminOrdersPage() {
         <ul className="grid gap-4">
           {visible.map((order) => {
             const canCancel = !FINAL_ORDER_STATUSES.includes(order.status);
-            const next = order.status === "ready"
+            const fulfillment = order.status === "ready"
               ? (order.pickup_delivery === "delivery" ? "out_for_delivery" : "picked_up")
               : order.status === "out_for_delivery" ? "delivered" : null;
+            const next = ({ waiting: "preparing", preparing: "cooked", cooked: "ready" } as Record<string, string>)[order.status] ?? fulfillment;
             const canConfirmCash = Boolean(order.payment_status)
               && order.payment_status !== "paid"
               && !["cancelled", "rejected"].includes(order.status);
@@ -281,14 +247,19 @@ export default function AdminOrdersPage() {
                     <span className="field-hint">No further actions — this order is finalized.</span>
                   )}
                   {order.payment_status === "verified" && (
-                    <Link className="link-quiet text-sm" href="/kitchen/cash">Reconcile in cash desk →</Link>
+                    <Link className="link-quiet text-sm" href={`/admin/cash?order=${order.id}`}>Reconcile in cash desk</Link>
                   )}
+                  {fulfillment && <Link className="link-quiet text-sm" href={`/admin/manage/assignments?order=${order.id}`}>Assign staff</Link>}
                 </div>
               </li>
             );
           })}
         </ul>
       )}
+      {(offset > 0 || visible.length === PAGE_SIZE) && <div className="operations-pagination">
+        <button className="btn btn-secondary btn-sm" type="button" disabled={!offset || !!busyId} onClick={() => changeView(filter, offset - PAGE_SIZE)}>Previous</button>
+        <button className="btn btn-secondary btn-sm" type="button" disabled={visible.length < PAGE_SIZE || !!busyId} onClick={() => changeView(filter, offset + PAGE_SIZE)}>Next</button>
+      </div>}
     </main>
   );
 }

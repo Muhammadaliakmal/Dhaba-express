@@ -1,5 +1,6 @@
 """Cash payment API routes."""
 
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, status
@@ -8,23 +9,31 @@ from sqlalchemy import select
 from dhaba.backend.api.deps import CurrentUser, CustomerUser, DbDep
 from dhaba.backend.models.order import Order
 from dhaba.backend.models.payment import Payment
+from dhaba.backend.models.user import OPERATIONAL_ROLES, User
 from dhaba.backend.schemas.payment import CashReconciliation, PaymentCreate, PaymentResponse, StaffPaymentResponse
 from dhaba.backend.services.payment import PaymentService
 
 router = APIRouter(prefix="/payments", tags=["payments"])
 
 
-def require_cash_permission(user):
-    if user.role != "admin" and not (user.role == "kitchen_staff" and user.can_verify_cash):
+def require_cash_permission(user: User):
+    if user.role != "admin" and not (user.role in OPERATIONAL_ROLES and user.can_verify_cash):
         raise HTTPException(status_code=403, detail="Cash verification permission is required")
 
 
 @router.get("/pending", response_model=list[StaffPaymentResponse])
-async def pending_cash(db: DbDep, user: CurrentUser, offset: int = Query(0, ge=0)):
+async def pending_cash(db: DbDep, user: CurrentUser, offset: int = Query(0, ge=0),
+                       order_id: UUID | None = None, view: Literal["open", "receipts"] = "open"):
     require_cash_permission(user)
-    result = await db.scalars(select(Payment).join(Order).where(
-        Payment.status.in_(["pending", "verified"]), ~Order.status.in_(["cancelled", "rejected"]),
-    ).order_by(Payment.created_at, Payment.id).offset(offset).limit(100))
+    query = select(Payment).join(Order)
+    if view == "receipts":
+        query = query.where(Payment.receipt_status.is_not(None)).order_by(Payment.received_at.desc(), Payment.id)
+    else:
+        query = query.where(Payment.status.in_(["pending", "verified"]),
+                            ~Order.status.in_(["cancelled", "rejected"])).order_by(Payment.created_at, Payment.id)
+    if order_id is not None:
+        query = query.where(Payment.order_id == order_id)
+    result = await db.scalars(query.offset(offset).limit(100))
     return result.all()
 
 

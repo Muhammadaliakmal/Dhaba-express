@@ -2,7 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { StorefrontChrome } from "@/components/storefront-chrome";
 import "./globals.css";
+import "./operations.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://dhaba-express.vercel.app"),
@@ -30,10 +32,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className="h-full antialiased">
       <body className="min-h-full">
         <Suspense fallback={<div className="site-header-placeholder" aria-hidden="true" />}>
-          <SiteHeader />
+          <StorefrontChrome><SiteHeader /></StorefrontChrome>
         </Suspense>
         <div id="main-content" tabIndex={-1}>{children}</div>
-        <SiteFooter />
+        <Suspense><StorefrontChrome><SiteFooter /></StorefrontChrome></Suspense>
       </body>
     </html>
   );

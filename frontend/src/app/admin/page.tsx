@@ -1,96 +1,43 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api, messageOf, type DashboardStats } from "@/lib/api";
 import { statusLabel } from "@/lib/format";
-import { money, useUser } from "@/lib/shop";
-import { Alert, EmptyState, Notice, PageHeader, Skeleton } from "@/components/ui";
+import { money } from "@/lib/shop";
+import { Alert, PageHeader, Skeleton } from "@/components/ui";
 
 const SHORTCUTS = [
   { href: "/admin/orders", icon: "🧾", title: "Manage orders", desc: "Update statuses and confirm cash" },
   { href: "/admin/manage", icon: "⚙", title: "Restaurant management", desc: "Menu, inventory, staff, reports" },
-  { href: "/kitchen/cash", icon: "💵", title: "Cash desk", desc: "Confirm and reconcile cash payments" },
-  { href: "/support", icon: "💬", title: "Support tickets", desc: "Reply to customer questions" },
+  { href: "/admin/cash", icon: "💵", title: "Cash desk", desc: "Confirm and reconcile cash payments" },
+  { href: "/admin/support", icon: "💬", title: "Support tickets", desc: "Reply to customer questions" },
   { href: "/notifications", icon: "🔔", title: "Inbox", desc: "Low-stock and order alerts" },
   { href: "/", icon: "🍽", title: "View storefront", desc: "See the menu as customers do" },
 ];
 
 export default function AdminDashboardPage() {
-  const user = useUser();
   const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [tax, setTax] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const [feedback, setFeedback] = useState("");
-  const [busy, setBusy] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    if (user?.role !== "admin") return;
     let active = true;
-    Promise.all([api.getDashboardStats(), api.getTaxConfig()]).then(([data, config]) => {
+    api.getDashboardStats().then((data) => {
       if (active) {
         setStats(data);
-        setTax(config.tax_percentage);
         setError("");
       }
     }).catch((err: unknown) => {
       if (active) setError(messageOf(err, "Could not load the dashboard."));
     });
     return () => { active = false; };
-  }, [user?.id, user?.role, reloadKey]);
-
-  async function saveTax(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (tax === null || Number.isNaN(tax)) return;
-    setBusy(true);
-    setFeedback("");
-    setError("");
-    try {
-      const result = await api.updateTaxConfig(tax);
-      setTax(result.tax_percentage);
-      setFeedback("Tax rate saved.");
-    } catch (err: unknown) {
-      setError(messageOf(err, "Could not save tax rate."));
-    } finally {
-      setBusy(false);
-    }
-  }
+  }, [reloadKey]);
 
   function reload() {
     setError("");
-    setFeedback("");
     setStats(null);
     setReloadKey((key) => key + 1);
-  }
-
-  if (user === undefined) {
-    return (
-      <main className="page-shell">
-        <PageHeader eyebrow="Administration" title="Dashboard" />
-        <p role="status" className="loading-row"><span className="spinner" aria-hidden="true" />Loading session…</p>
-      </main>
-    );
-  }
-
-  if (user?.role !== "admin") {
-    return (
-      <main className="page-shell page-shell-narrow">
-        <PageHeader eyebrow="Administration" title="Dashboard" />
-        <div className="panel">
-          <EmptyState icon="🔐" title="Administrator sign in required">
-            <p>
-              {user
-                ? "You are signed in with a different account. Sign out from the header, then sign in with an administrator account."
-                : "Sign in with an administrator account to view sales, manage the menu, and run the restaurant."}
-            </p>
-            {!user
-              ? <Link className="btn btn-primary" href="/login?next=/admin">Administrator sign in</Link>
-              : <Link className="btn btn-secondary" href={user.role === "kitchen_staff" ? "/kitchen" : "/"}>Go back</Link>}
-          </EmptyState>
-        </div>
-      </main>
-    );
   }
 
   const statusEntries = stats ? Object.entries(stats.orders_by_status).sort((a, b) => b[1] - a[1]) : [];
@@ -174,7 +121,7 @@ export default function AdminDashboardPage() {
       </section>
 
       {stats && (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)] lg:items-start">
+        <div className="grid gap-5">
           <section className="panel" aria-labelledby="status-heading">
             <h2 id="status-heading" className="panel-title">Orders by status</h2>
             {statusEntries.length === 0 ? (
@@ -197,37 +144,6 @@ export default function AdminDashboardPage() {
             </p>
           </section>
 
-          <section className="panel" aria-labelledby="tax-heading">
-            <h2 id="tax-heading" className="panel-title">Checkout tax</h2>
-            <p className="panel-sub">Applied to the dish subtotal at checkout. A change affects new quotes and orders.</p>
-            {tax === null ? (
-              <p role="status" className="loading-row"><span className="spinner" aria-hidden="true" />Loading tax setting…</p>
-            ) : (
-              <form onSubmit={saveTax} className="grid gap-3">
-                <div>
-                  <label className="label" htmlFor="tax-percentage">Tax percentage (%)</label>
-                  <input
-                    id="tax-percentage"
-                    className="mt-1"
-                    type="number"
-                    step="0.01"
-                    min={0}
-                    max={100}
-                    required
-                    value={Number.isNaN(tax) ? "" : tax}
-                    onChange={(event) => setTax(event.target.value === "" ? Number.NaN : event.target.valueAsNumber)}
-                  />
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
-                    {busy ? "Saving…" : "Save tax rate"}
-                  </button>
-                  <span className="field-hint">Currently {Number.isNaN(tax) ? "—" : `${tax}%`}</span>
-                </div>
-              </form>
-            )}
-            {feedback && <div className="mt-3"><Notice>{feedback}</Notice></div>}
-          </section>
         </div>
       )}
     </main>

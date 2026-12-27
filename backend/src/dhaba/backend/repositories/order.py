@@ -40,11 +40,14 @@ class OrderRepository:
         limit: int = 100,
         status: str | None = None,
         user_id: UUID | None = None,
+        statuses: tuple[str, ...] | None = None,
     ) -> list[Order]:
         query = select(Order)
         conditions = []
         if status:
             conditions.append(Order.status == status)
+        if statuses:
+            conditions.append(Order.status.in_(statuses))
         if user_id:
             conditions.append(Order.user_id == user_id)
         if conditions:
@@ -61,6 +64,13 @@ class OrderRepository:
             .order_by(*_FIFO)
         )
         return list(result.scalars().all())
+
+    async def kitchen_board_orders(self) -> list[Order]:
+        ready = select(Order.id).where(Order.status == "ready").order_by(Order.updated_at.desc(), Order.id).limit(25)
+        result = await self.db.scalars(select(Order).where(
+            or_(Order.status.in_(("waiting", "preparing", "cooked")), Order.id.in_(ready)),
+        ).order_by(*_FIFO))
+        return list(result.all())
 
     async def get_preparing_count(self) -> int:
         """Count orders currently in preparing status."""

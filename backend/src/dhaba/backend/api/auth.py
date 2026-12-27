@@ -49,6 +49,8 @@ async def login(request: Request, user_data: UserLogin, db: DbDep):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Wrong username or password",
         )
+    if user_data.role is not None and user.role != user_data.role:
+        raise HTTPException(status_code=403, detail="This account cannot sign in to this dashboard")
     tokens = await service.create_tokens(user)
     return tokens
 

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { roleHome } from "@/lib/workspaces";
 import { useEffect, useState } from "react";
 import { api, messageOf, type Notification } from "@/lib/api";
 import { formatDateTime, timeAgo } from "@/lib/format";
@@ -91,7 +92,7 @@ export default function NotificationsPage() {
         eyebrow="Your inbox"
         title="Notifications"
         subtitle="Order updates and messages from Dhaba Express, newest first."
-        back={user.role === "customer" ? { href: "/", label: "Back to menu" } : { href: user.role === "admin" ? "/admin" : "/kitchen", label: "Back to dashboard" }}
+        back={user.role === "customer" ? { href: "/", label: "Back to menu" } : { href: roleHome(user.role), label: "Back to dashboard" }}
         actions={
           <>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReloadKey((key) => key + 1)}>↻ Refresh</button>

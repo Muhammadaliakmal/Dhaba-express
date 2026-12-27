@@ -13,7 +13,7 @@ from dhaba.backend.api.deps import DbDep, AdminUser
 from dhaba.backend.services.admin import AdminService
 from dhaba.backend.schemas.auth import UserResponse
 from dhaba.backend.models.audit_log import AuditLog
-from dhaba.backend.models.user import User
+from dhaba.backend.models.user import OPERATIONAL_ROLES, User
 from dhaba.backend.repositories.order import OrderRepository
 from dhaba.backend.schemas.order import OrderResponse, OrderStatusUpdate
 from dhaba.backend.services.kitchen import KitchenService
@@ -70,8 +70,15 @@ async def audit_history(db: DbDep, admin: AdminUser, offset: int = Query(0, ge=0
 
 @router.get("/orders", response_model=list[OrderResponse])
 async def list_orders(db: DbDep, admin: AdminUser, status: str | None = None, user_id: UUID | None = None,
+                      stage: Literal["active", "completed", "cancelled"] | None = None,
                       skip: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=100)):
-    return await OrderRepository(db).get_all(status=status, user_id=user_id, skip=skip, limit=limit)
+    statuses = {
+        "active": ("placed", "confirmed", "waiting", "preparing", "cooked", "ready", "out_for_delivery"),
+        "completed": ("delivered", "picked_up"),
+        "cancelled": ("cancelled", "rejected"),
+    }
+    return await OrderRepository(db).get_all(status=status, user_id=user_id, skip=skip, limit=limit,
+                                             statuses=statuses.get(stage) if stage else None)
 
 
 @router.put("/orders/{order_id}/status", response_model=OrderResponse)
@@ -118,16 +125,26 @@ async def get_staff(db: DbDep, admin: AdminUser):
 async def deactivate_staff(staff_id: UUID, db: DbDep, admin: AdminUser):
     """Deactivate a staff account (admin only)."""
     service = AdminService(db)
-    staff = await service.deactivate_staff(staff_id)
+    staff = await service.set_staff_status(staff_id, False)
     if not staff:
         raise HTTPException(status_code=404, detail="Staff member not found")
     db.add(AuditLog(user_id=admin.id, action="staff_deactivated", target_table="users", target_id=staff.id))
     return {"status": "deactivated"}
 
 
+@router.put("/staff/{staff_id}/status", response_model=UserResponse)
+async def update_staff_status(staff_id: UUID, data: AccountStatus, db: DbDep, admin: AdminUser):
+    staff = await AdminService(db).set_staff_status(staff_id, data.is_active)
+    if staff is None:
+        raise HTTPException(status_code=404, detail="Staff member not found")
+    db.add(AuditLog(user_id=admin.id, action="staff_status_changed", target_table="users",
+                    target_id=staff.id, details=data.model_dump()))
+    return staff
+
+
 @router.put("/staff/{staff_id}/cash-permission", response_model=UserResponse)
 async def update_cash_permission(staff_id: UUID, data: CashPermission, db: DbDep, admin: AdminUser):
-    staff = await db.scalar(select(User).where(User.id == staff_id, User.role == "kitchen_staff").with_for_update())
+    staff = await db.scalar(select(User).where(User.id == staff_id, User.role.in_(OPERATIONAL_ROLES)).with_for_update())
     if staff is None:
         raise HTTPException(status_code=404, detail="Staff member not found")
     if staff.can_verify_cash != data.can_verify_cash:

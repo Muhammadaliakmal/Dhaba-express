@@ -1,5 +1,6 @@
 """Authentication schemas."""
 
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field
@@ -12,8 +13,9 @@ class UserRegister(BaseModel):
 
 
 class UserLogin(BaseModel):
-    username: str = Field(max_length=50)
-    password: str = Field(max_length=128)
+    username: str = Field(min_length=1, max_length=50)
+    password: str = Field(min_length=1, max_length=128)
+    role: Literal["customer", "admin", "kitchen_staff", "staff"] | None = None
 
 
 class RefreshRequest(BaseModel):

@@ -11,8 +11,11 @@ async function loadMenu() {
   return { categories, foods };
 }
 
-export function MenuPanel() {
-  const panel = usePanel(loadMenu);
+const foodsOnly = async () => ({ categories: [] as Category[], foods: await api.adminFoods() });
+
+export function MenuPanel({ mode = "menu" }: { mode?: "menu" | "availability" | "customizations" }) {
+  const panel = usePanel(mode === "menu" ? loadMenu : foodsOnly);
+  const [search, setSearch] = useState("");
   const { data, busy, run } = panel;
 
   function saveCategory(event: FormEvent<HTMLFormElement>, id?: string) {
@@ -28,11 +31,16 @@ export function MenuPanel() {
   function saveFood(event: FormEvent<HTMLFormElement>, id?: string) {
     const form = event.currentTarget;
     const values = formValues(event);
+    const price = Math.round(Number(values.get("price")) * 100);
+    if (mode === "availability" && id) {
+      void run(() => api.updateFoodAvailability(id, price, values.has("available")));
+      return;
+    }
     void run(() => api.saveFood({
       name: String(values.get("name")).trim(),
       description: String(values.get("description")).trim() || null,
       category_id: String(values.get("category")),
-      price: Math.round(Number(values.get("price")) * 100),
+      price,
       cook_seconds: Number(values.get("seconds")),
       is_available: values.has("available"),
     }, id)).then((ok) => { if (ok && !id) form.reset(); });
@@ -52,7 +60,7 @@ export function MenuPanel() {
       <Feedback {...panel} loading={!data} />
       {data && (
         <>
-          <section className={boxClass} aria-labelledby="menu-categories-heading">
+          {mode === "menu" && <section className={boxClass} aria-labelledby="menu-categories-heading">
             <h2 id="menu-categories-heading" className="panel-title">
               Categories <span className="badge" data-tone="neutral">{data.categories.length}</span>
             </h2>
@@ -80,13 +88,13 @@ export function MenuPanel() {
                 </form>
               </details>
             ))}
-          </section>
+          </section>}
 
           <section className={boxClass} aria-labelledby="menu-dishes-heading">
             <h2 id="menu-dishes-heading" className="panel-title">
               Dishes <span className="badge" data-tone="neutral">{data.foods.length}</span>
             </h2>
-            {data.categories.length > 0 ? (
+            {mode === "menu" && (data.categories.length > 0 ? (
               <div className="subpanel mb-4">
                 <p className="menu-option-label">Add a dish</p>
                 <form className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3" onSubmit={saveFood}>
@@ -96,9 +104,11 @@ export function MenuPanel() {
               </div>
             ) : (
               <p className="muted-sm m-0">Add a category before creating a dish.</p>
-            )}
-            {!data.foods.length && <p className="muted-sm m-0">No dishes yet — add the first one above.</p>}
-            {data.foods.map((food) => (
+            ))}
+            {!!data.foods.length && <Field label="Search dishes"><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></Field>}
+            {!data.foods.length && <p className="muted-sm m-0">No dishes have been added.</p>}
+            {!!data.foods.length && !data.foods.some((food) => food.name.toLowerCase().includes(search.trim().toLowerCase())) && <p className="muted-sm">No dishes match this search.</p>}
+            {data.foods.filter((food) => food.name.toLowerCase().includes(search.trim().toLowerCase())).map((food) => (
               <details key={food.id} className="admin-item">
                 <summary>
                   <span>{food.name}</span>
@@ -109,16 +119,16 @@ export function MenuPanel() {
                 </summary>
                 {!food.is_soft_deleted && (
                   <div className="subpanel grid gap-4">
-                    <form
+                    {mode !== "customizations" && <form
                       key={JSON.stringify(food)}
                       className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3"
                       onSubmit={(event) => saveFood(event, food.id)}
                     >
-                      <FoodFields food={food} categories={data.categories} />
+                      <FoodFields food={food} categories={data.categories} operational={mode === "availability"} />
                       <button disabled={busy} className={buttonClass}>Save dish</button>
-                    </form>
+                    </form>}
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-[var(--line)] pt-3">
+                    {mode === "menu" && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-[var(--line)] pt-3">
                       <p className="field-hint">Changes go live on the storefront right away. Archiving hides the dish without deleting order history.</p>
                       <button
                         type="button"
@@ -130,9 +140,9 @@ export function MenuPanel() {
                       >
                         Archive dish
                       </button>
-                    </div>
+                    </div>}
 
-                    <div className="grid gap-3 border-t border-dashed border-[var(--line)] pt-3">
+                    {mode === "customizations" && <div className="grid gap-3 border-t border-dashed border-[var(--line)] pt-3">
                       <h3 className="m-0 text-sm font-extrabold tracking-tight">Customizations</h3>
                       {food.customizations.length === 0 && (
                         <p className="field-hint">No customization options yet — add one below. Required options are pre-selected for customers.</p>
@@ -151,7 +161,7 @@ export function MenuPanel() {
                         <OptionFields />
                         <button disabled={busy} className={buttonClass}>Add option</button>
                       </form>
-                    </div>
+                    </div>}
                   </div>
                 )}
               </details>
@@ -173,16 +183,18 @@ function CategoryFields({ category }: { category?: Category }) {
   );
 }
 
-function FoodFields({ categories, food }: { categories: Category[]; food?: Food }) {
+function FoodFields({ categories, food, operational }: { categories: Category[]; food?: Food; operational?: boolean }) {
   return (
     <>
-      <Field label="Dish name"><input className={inputClass} name="name" required maxLength={100} defaultValue={food?.name} /></Field>
-      <Field label="Category"><select className={inputClass} name="category" defaultValue={food?.category_id}>
-        {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-      </select></Field>
-      <Field label="Description"><input className={inputClass} name="description" maxLength={500} defaultValue={food?.description ?? ""} /></Field>
+      {!operational && <>
+        <Field label="Dish name"><input className={inputClass} name="name" required maxLength={100} defaultValue={food?.name} /></Field>
+        <Field label="Category"><select className={inputClass} name="category" defaultValue={food?.category_id}>
+          {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+        </select></Field>
+        <Field label="Description"><input className={inputClass} name="description" maxLength={500} defaultValue={food?.description ?? ""} /></Field>
+        <Field label="Cooking time (seconds)"><input className={inputClass} name="seconds" type="number" min="0" step="any" required defaultValue={food?.cook_seconds} /></Field>
+      </>}
       <Field label="Price (PKR)"><input className={inputClass} name="price" type="number" min="0.01" step="0.01" required defaultValue={food ? food.price / 100 : undefined} /></Field>
-      <Field label="Cooking time (seconds)"><input className={inputClass} name="seconds" type="number" min="0" step="any" required defaultValue={food?.cook_seconds} /></Field>
       <label className="check-row"><input name="available" type="checkbox" defaultChecked={food?.is_available ?? true} />Available</label>
     </>
   );
@@ -204,8 +216,10 @@ async function loadInventory() {
   return { ingredients, foods: foods.filter((food) => !food.is_soft_deleted) };
 }
 
-export function InventoryPanel() {
-  const panel = usePanel(loadInventory);
+const ingredientsOnly = async () => ({ ingredients: await api.getIngredients(), foods: [] as Food[] });
+
+export function InventoryPanel({ mode }: { mode: "inventory" | "recipes" }) {
+  const panel = usePanel(mode === "inventory" ? ingredientsOnly : loadInventory);
   const [foodId, setFoodId] = useState("");
   const { data, busy, run } = panel;
 
@@ -225,7 +239,7 @@ export function InventoryPanel() {
       <Feedback {...panel} loading={!data} />
       {data && (
         <>
-          <section className={boxClass} aria-labelledby="ingredients-heading">
+          {mode === "inventory" && <section className={boxClass} aria-labelledby="ingredients-heading">
             <h2 id="ingredients-heading" className="panel-title">
               Ingredients <span className="badge" data-tone="neutral">{data.ingredients.length}</span>
             </h2>
@@ -264,12 +278,12 @@ export function InventoryPanel() {
                 </details>
               );
             })}
-          </section>
+          </section>}
 
-          <section className={boxClass} aria-labelledby="recipes-heading">
+          {mode === "recipes" && <section className={boxClass} aria-labelledby="recipes-heading">
             <h2 id="recipes-heading" className="panel-title">Recipes</h2>
             <p className="panel-sub">
-              Ingredient quantities are deducted from stock as orders are prepared. Portion sizes scale the quantities — not the price.
+              Ingredient quantities are reserved at checkout. Portion sizes scale the recipe quantities.
             </p>
             {data.foods.length === 0 || data.ingredients.length === 0 ? (
               <p className="muted-sm m-0">Add an ingredient and a dish to configure a recipe.</p>
@@ -288,7 +302,7 @@ export function InventoryPanel() {
                 <RecipePanel key={foodId} foodId={foodId} ingredients={data.ingredients} />
               </div>
             )}
-          </section>
+          </section>}
         </>
       )}
     </div>

@@ -11,7 +11,7 @@ export interface PublicFeatureConfiguration {
 export interface User {
   id: string;
   username: string;
-  role: "customer" | "admin" | "kitchen_staff";
+  role: "customer" | "admin" | "kitchen_staff" | "staff";
   email: string;
   is_active: boolean;
   can_verify_cash: boolean;
@@ -113,6 +113,7 @@ export interface KitchenOrder {
   updated_at: string;
   preparation_block_reason: string | null;
   estimated_preparation_seconds: number;
+  estimated_ready_at: string | null;
   order_items: Array<OrderItem & { food_name: string }>;
 }
 
@@ -122,6 +123,19 @@ export interface KitchenStatus {
   max_simultaneous_preparing: number;
   slots_available: number;
 }
+
+export type KitchenBoard = { waiting: KitchenOrder[]; active: KitchenOrder[]; ready: KitchenOrder[]; status: KitchenStatus; checked_at: string };
+
+export type OperationalTask = {
+  id: string;
+  assignee_id: string;
+  kind: "pickup_handoff" | "dispatch" | "delivery_confirmation";
+  status: "assigned" | "in_progress" | "completed";
+  actionable: boolean;
+  created_at: string;
+  updated_at: string;
+  order: Order;
+};
 
 export interface DashboardStats {
   total_orders: number;
@@ -231,7 +245,7 @@ class ApiClient {
     });
   }
 
-  async login(data: { username: string; password: string }) {
+  async login(data: { username: string; password: string; role?: User["role"] }) {
     return this.request<{ access_token: string; refresh_token: string; user: User }>("/auth/login", {
       method: "POST",
       body: JSON.stringify(data),
@@ -340,7 +354,13 @@ class ApiClient {
     return this.request<{ id: string; status: string }>(`/payments/order/${orderId}`);
   }
 
-  async pendingCash() { return this.request<Payment[]>("/payments/pending"); }
+  async pendingCash(offset = 0, orderId = "", view: "open" | "receipts" = "open") {
+    const params = new URLSearchParams({ offset: String(offset), view });
+    if (orderId) params.set("order_id", orderId);
+    return this.request<Payment[]>(`/payments/pending?${params}`);
+  }
+
+  async kitchenBoard(signal?: AbortSignal) { return this.request<KitchenBoard>("/kitchen/board", { signal }); }
 
   // Kitchen
   async getKitchenQueue() {
@@ -443,9 +463,12 @@ class ApiClient {
     return this.request<DashboardStats>("/admin/dashboard/stats");
   }
 
-  async getAdminOrders(params?: { status?: string }) {
+  async getAdminOrders(params?: { status?: string; stage?: "active" | "completed" | "cancelled"; skip?: number; limit?: number }) {
     const searchParams = new URLSearchParams();
     if (params?.status) searchParams.set("status", params.status);
+    if (params?.stage) searchParams.set("stage", params.stage);
+    if (params?.skip !== undefined) searchParams.set("skip", String(params.skip));
+    if (params?.limit !== undefined) searchParams.set("limit", String(params.limit));
     return this.request<Order[]>(`/admin/orders?${searchParams.toString()}`);
   }
 
@@ -461,6 +484,9 @@ class ApiClient {
   }
 
   async staff() { return this.request<User[]>("/admin/staff"); }
+  async staffStatus(id: string, active: boolean) {
+    return this.request<User>(`/admin/staff/${id}/status`, { method: "PUT", body: JSON.stringify({ is_active: active }) });
+  }
   async customers(offset = 0) { return this.request<User[]>(`/admin/customers?offset=${offset}`); }
   async customerStatus(id: string, active: boolean) {
     return this.request<User>(`/admin/customers/${id}/status`, { method: "PUT", body: JSON.stringify({ is_active: active }) });
@@ -468,6 +494,20 @@ class ApiClient {
   async deactivateStaff(id: string) { return this.request(`/admin/staff/${id}`, { method: "DELETE" }); }
   async cashPermission(id: string, allowed: boolean) {
     return this.request<User>(`/admin/staff/${id}/cash-permission`, { method: "PUT", body: JSON.stringify({ can_verify_cash: allowed }) });
+  }
+
+  async adminTasks(offset = 0) { return this.request<OperationalTask[]>(`/admin/tasks?offset=${offset}`); }
+  async assignTask(orderId: string, assigneeId: string) {
+    return this.request<OperationalTask>("/admin/tasks", {
+      method: "POST", body: JSON.stringify({ order_id: orderId, assignee_id: assigneeId }),
+    });
+  }
+  async staffTasks(history: boolean, offset: number) {
+    return this.request<OperationalTask[]>(`/staff/tasks?history=${history}&offset=${offset}`);
+  }
+  async staffTask(id: string) { return this.request<OperationalTask>(`/staff/tasks/${id}`); }
+  async updateStaffTask(id: string, status: "in_progress" | "completed") {
+    return this.request<OperationalTask>(`/staff/tasks/${id}/status`, { method: "PUT", body: JSON.stringify({ status }) });
   }
 
   async adminCategories() { return this.request<Category[]>("/admin/menu/categories"); }
@@ -486,6 +526,12 @@ class ApiClient {
   }
 
   async deactivateFood(id: string) { return this.request<void>(`/admin/menu/foods/${id}`, { method: "DELETE" }); }
+
+  async updateFoodAvailability(id: string, price: number, isAvailable: boolean) {
+    return this.request<Food>(`/admin/menu/foods/${id}`, {
+      method: "PUT", body: JSON.stringify({ price, is_available: isAvailable }),
+    });
+  }
 
   async saveOption(foodId: string, data: Omit<Customization, "id">, optionId?: string) {
     const root = `/admin/menu/foods/${foodId}/customizations`;

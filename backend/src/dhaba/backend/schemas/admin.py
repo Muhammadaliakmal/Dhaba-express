@@ -15,7 +15,7 @@ class DashboardStats(BaseModel):
 class StaffCreate(BaseModel):
     username: str = Field(min_length=3, max_length=50)
     email: EmailStr = Field(max_length=100)
-    role: Literal["kitchen_staff"] = "kitchen_staff"
+    role: Literal["kitchen_staff", "staff"] = "kitchen_staff"
     password: str = Field(min_length=8, max_length=128)
 
 

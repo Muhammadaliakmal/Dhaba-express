@@ -9,7 +9,7 @@ from sqlalchemy import select, func
 from dhaba.backend.core.security import hash_password
 from dhaba.backend.models.order import Order
 from dhaba.backend.models.ingredient import Ingredient
-from dhaba.backend.models.user import User
+from dhaba.backend.models.user import OPERATIONAL_ROLES, User
 from dhaba.backend.models.order_item import OrderItem
 from dhaba.backend.models.payment import Payment
 from dhaba.backend.models.tax_configuration import TaxConfiguration
@@ -77,18 +77,17 @@ class AdminService:
     async def get_staff(self):
         """Get all staff accounts."""
         result = await self.db.execute(
-            select(User).where(User.role == "kitchen_staff")
+            select(User).where(User.role.in_(OPERATIONAL_ROLES)).order_by(User.username, User.id)
         )
         return list(result.scalars().all())
 
-    async def deactivate_staff(self, staff_id: UUID):
-        """Deactivate a staff account."""
+    async def set_staff_status(self, staff_id: UUID, active: bool):
         result = await self.db.execute(
-            select(User).where(User.id == staff_id, User.role == "kitchen_staff").with_for_update()
+            select(User).where(User.id == staff_id, User.role.in_(OPERATIONAL_ROLES)).with_for_update()
         )
         user = result.scalar_one_or_none()
         if user:
-            user.is_active = False
+            user.is_active = active
             await self.db.flush()
             await self.db.refresh(user)
         return user

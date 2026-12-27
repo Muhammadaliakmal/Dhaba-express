@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { messageOf } from "@/lib/api";
 import { Alert, LoadingBlock, Notice } from "@/components/ui";
 
@@ -28,36 +28,54 @@ export function usePanel<T>(load: () => Promise<T>) {
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
+  const [reload, setReload] = useState(0);
+  const saving = useRef(false);
 
   useEffect(() => {
     let active = true;
     load().then((result) => { if (active) setData(result); })
       .catch((err: unknown) => { if (active) setError(messageOf(err, "Could not load this section.")); });
     return () => { active = false; };
-  }, [load]);
+  }, [load, reload]);
 
   async function run(action: () => Promise<unknown>, success = "Saved.") {
+    if (saving.current) return false;
+    saving.current = true;
     setBusy(true);
     setError("");
     setFeedback("");
     try {
       await action();
-      setData(await load());
       if (success) setFeedback(success);
+      try {
+        setData(await load());
+      } catch (err: unknown) {
+        setError(messageOf(err, "The change was saved, but the section could not be refreshed."));
+      }
       return true;
     } catch (err: unknown) {
       setError(messageOf(err, "The operation failed."));
       return false;
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
 
-  return { data, error, feedback, busy, run };
+  function retry() {
+    setError("");
+    setReload((value) => value + 1);
+  }
+
+  return { data, error, feedback, busy, run, retry };
 }
 
-export function Feedback({ error, feedback, loading }: { error: string; feedback: string; loading?: boolean }) {
-  if (error) return <div className="mb-4"><Alert>{error}</Alert></div>;
+export function Feedback({ error, feedback, loading, retry }: { error: string; feedback: string; loading?: boolean; retry?: () => void }) {
+  if (error) return <div className="mb-4 grid justify-items-start gap-2">
+    <Alert>{error}</Alert>
+    {feedback && <Notice>{feedback}</Notice>}
+    {retry && <button className="btn btn-secondary btn-sm" type="button" onClick={retry}>Reload data</button>}
+  </div>;
   if (feedback) return <div className="mb-4"><Notice>{feedback}</Notice></div>;
   if (loading) return <LoadingBlock label="Loading…" />;
   return null;

@@ -7,6 +7,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from dhaba.backend.core.database import Base
 from dhaba.backend.models.base import TimestampMixin, UUIDMixin
 
+OPERATIONAL_ROLES = ("kitchen_staff", "staff")
+
 
 class User(TimestampMixin, UUIDMixin, Base):
     """Registered user with role-based access control."""
@@ -19,11 +21,11 @@ class User(TimestampMixin, UUIDMixin, Base):
     password_hash: Mapped[str] = mapped_column(String(128), nullable=False)
     role: Mapped[str] = mapped_column(
         String(20), nullable=False, index=True
-    )  # customer, admin, kitchen_staff
+    )  # customer, admin, kitchen_staff, staff
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     __table_args__ = (
-        CheckConstraint("role IN ('customer', 'admin', 'kitchen_staff')", name="check_valid_role"),
+        CheckConstraint("role IN ('customer', 'admin', 'kitchen_staff', 'staff')", name="check_valid_role"),
     )
 
     # Relationships

@@ -73,6 +73,7 @@ class KitchenOrderResponse(BaseModel):
     updated_at: datetime
     preparation_block_reason: str | None
     estimated_preparation_seconds: int
+    estimated_ready_at: datetime | None
     order_items: list["KitchenItemResponse"]
 
     model_config = {"from_attributes": True}
@@ -80,6 +81,21 @@ class KitchenOrderResponse(BaseModel):
 
 class KitchenItemResponse(OrderItemResponse):
     food_name: str
+
+
+class KitchenCapacity(BaseModel):
+    orders_preparing: int
+    orders_waiting: int
+    max_simultaneous_preparing: int
+    slots_available: int
+
+
+class KitchenBoard(BaseModel):
+    waiting: list[KitchenOrderResponse]
+    active: list[KitchenOrderResponse]
+    ready: list[KitchenOrderResponse]
+    status: KitchenCapacity
+    checked_at: datetime
 
 
 class OrderStatusUpdate(BaseModel):

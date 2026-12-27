@@ -40,6 +40,7 @@ const PORTION_LABELS: Record<string, string> = {
 const ROLE_LABELS: Record<string, string> = {
   admin: "Administrator",
   kitchen_staff: "Kitchen staff",
+  staff: "Service staff",
   customer: "Customer",
 };
 

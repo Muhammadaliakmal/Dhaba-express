@@ -9,6 +9,7 @@ from dhaba.backend.core.security import (
     require_customer,
     require_admin,
     require_kitchen_staff,
+    require_staff,
 )
 from dhaba.backend.models.user import User
 
@@ -17,4 +18,5 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 CustomerUser = Annotated[User, Depends(require_customer)]
 AdminUser = Annotated[User, Depends(require_admin)]
 KitchenUser = Annotated[User, Depends(require_kitchen_staff)]
+StaffUser = Annotated[User, Depends(require_staff)]
 DbDep = DbSession
