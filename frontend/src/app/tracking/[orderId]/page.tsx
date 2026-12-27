@@ -131,11 +131,12 @@ function OrderTracking() {
   const terminalBad = ["cancelled", "rejected"].includes(status);
   const isFinal = FINAL_STATUSES.includes(status);
   const isDelivery = details?.pickup_delivery === "delivery" || status === "out_for_delivery" || status === "delivered";
-  const heroTone = terminalBad ? "red" : EARLY_STATUSES.includes(status) ? "amber" : undefined;
+  const heroTone = terminalBad ? "red" : undefined;
 
   const steps = isDelivery
     ? [
         { label: "Order received", hint: "We have your order and payment method." },
+        { label: "In the kitchen queue", hint: "Waiting for a free stove. Orders are prepared in order." },
         { label: "Being prepared", hint: "The kitchen is cooking your dishes fresh." },
         { label: "Ready for dispatch", hint: "Packed and waiting for the rider." },
         { label: "Out for delivery", hint: "Your rider is on the way." },
@@ -143,14 +144,15 @@ function OrderTracking() {
       ]
     : [
         { label: "Order received", hint: "We have your order and payment method." },
+        { label: "In the kitchen queue", hint: "Waiting for a free stove. Orders are prepared in order." },
         { label: "Being prepared", hint: "The kitchen is cooking your dishes fresh." },
         { label: "Ready for pickup", hint: "Collect from the counter and pay cash." },
         { label: "Picked up", hint: "Enjoy your meal!" },
       ];
 
   const stepIndex = isDelivery
-    ? ({ placed: 0, confirmed: 0, waiting: 0, preparing: 1, cooked: 2, ready: 2, out_for_delivery: 3, delivered: 4 } as Record<string, number>)[status] ?? 0
-    : ({ placed: 0, confirmed: 0, waiting: 0, preparing: 1, cooked: 2, ready: 2, picked_up: 3 } as Record<string, number>)[status] ?? 0;
+    ? ({ placed: 0, confirmed: 0, waiting: 1, preparing: 2, cooked: 3, ready: 3, out_for_delivery: 4, delivered: 5 } as Record<string, number>)[status] ?? 0
+    : ({ placed: 0, confirmed: 0, waiting: 1, preparing: 2, cooked: 3, ready: 3, picked_up: 4 } as Record<string, number>)[status] ?? 0;
 
   const cookingMinutes = Math.max(1, Math.ceil((order?.estimated_preparation_seconds ?? 0) / 60));
   const canCancel = EARLY_STATUSES.includes(status);
