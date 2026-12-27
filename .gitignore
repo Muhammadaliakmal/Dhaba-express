@@ -24,6 +24,9 @@ tsconfig.tsbuildinfo
 dist/
 build/
 
+# Nested local checkout
+/dhaba-express-web/
+
 # OS
 .DS_Store
 Thumbs.db
