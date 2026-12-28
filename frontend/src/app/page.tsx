@@ -6,7 +6,7 @@ import Image from "next/image";
 import heroPhoto from "../../public/images/dhaba-hero.png";
 import { api, messageOf, type Food, type Portion, type PublicReview } from "@/lib/api";
 import { formatDate, portionLabel } from "@/lib/format";
-import { money, saveCart, useCart, useUser, type CartItem } from "@/lib/shop";
+import { lineTotal, money, saveCart, unitPrice, useCart, useUser, type CartItem } from "@/lib/shop";
 import { Alert, AppIcon, DishVisual, EmptyState, Notice, Skeleton, Stars } from "@/components/ui";
 
 const PORTIONS: Portion[] = ["regular", "large", "family"];
@@ -26,11 +26,11 @@ function MenuCard({
   const [limitHit, setLimitHit] = useState(false);
 
   const selected = food.customizations.filter((option) => option.is_required || optional.includes(option.id));
-  const unitPrice = food.price + selected.reduce((sum, option) => sum + option.price_delta, 0);
+  const selectedIds = selected.map((option) => option.id);
+  const price = unitPrice(food, portion, selectedIds);
 
   function addToBag() {
-    const ids = selected.map((option) => option.id);
-    const ok = add({ food, quantity: 1, portion_size: portion, customization_ids: ids });
+    const ok = add({ food, quantity: 1, portion_size: portion, customization_ids: selectedIds });
     setLimitHit(!ok);
     setFeedback(ok ? `Added ${food.name} (${portionLabel(portion)}) to your bag.` : "Cart limit reached — max 20 of one line or 50 lines.");
   }
@@ -46,7 +46,7 @@ function MenuCard({
           <p className="menu-category">{categoryName}</p>
           <div className="menu-card-head">
             <h2 className="menu-card-name">{food.name}</h2>
-            <span className="menu-price">{money(unitPrice)}</span>
+            <span className="menu-price" aria-live="polite">{money(price)}</span>
           </div>
         </div>
         <p className="menu-desc">{food.description || "A house favourite, cooked fresh to order."}</p>
@@ -107,7 +107,7 @@ function MenuCard({
 
             <div className="menu-buy">
               <button type="button" className="btn btn-primary" onClick={addToBag}>
-                <span aria-hidden="true">＋</span> Add to bag · {money(unitPrice)}
+                <span aria-hidden="true">＋</span> Add to bag · {money(price)}
               </button>
               <p aria-live="polite" className={`card-feedback${limitHit ? " is-limit" : ""}`}>
                 {feedback || " "}
@@ -189,10 +189,7 @@ export default function HomePage() {
   }, [foods]);
 
   const cartCount = cart?.reduce((total, item) => total + item.quantity, 0) ?? 0;
-  const cartSubtotal = cart?.reduce((total, item) => total
-    + item.quantity * (item.food.price + (item.food.customizations ?? [])
-      .filter((option) => item.customization_ids.includes(option.id))
-      .reduce((sum, option) => sum + option.price_delta, 0)), 0) ?? 0;
+  const cartSubtotal = cart?.reduce((total, item) => total + lineTotal(item), 0) ?? 0;
   const filtering = Boolean(category || query.trim());
   const signedInCustomer = user?.role === "customer";
   const featuredFoods = (foods ?? []).filter((food) => food.is_available).slice(0, 3);

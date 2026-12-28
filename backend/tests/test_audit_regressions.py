@@ -150,16 +150,22 @@ async def test_customized_checkout_modification_and_exact_cancellation(client, r
     owner = auth((await login(client, "customer"))["access_token"])
     admin = auth((await login(client, "admin"))["access_token"])
     request = cart(food, option)
+    for portion, expected in (("regular", 1155), ("family", 2205)):
+        sized_quote = await client.post("/api/v1/orders/quote", headers=owner, json={
+            **request, "items": [{**request["items"][0], "portion_size": portion}],
+        })
+        assert sized_quote.status_code == 200, sized_quote.text
+        assert sized_quote.json()["total_cents"] == expected
     quote = await client.post("/api/v1/orders/quote", headers=owner, json=request)
     assert quote.status_code == 200, quote.text
-    assert quote.json()["total_cents"] == 1155
+    assert quote.json()["total_cents"] == 1680
     assert quote.json()["customization_cents"] == 100
     assert await stock(setup_test_database, ingredient) == 100
     order = await client.post("/api/v1/orders", headers=owner, json=request)
     assert order.status_code == 201, order.text
     result = order.json()
-    assert (result["status"], result["payment_status"], result["total_cents"]) == ("waiting", "pending", 1155)
-    assert result["items"][0]["price_cents"] == 550
+    assert (result["status"], result["payment_status"], result["total_cents"]) == ("waiting", "pending", 1680)
+    assert result["items"][0]["price_cents"] == 800
     assert await stock(setup_test_database, ingredient) == 66
 
     tax = await client.put("/api/v1/admin/taxes", headers=admin, json={"tax_percentage": 12.5})
@@ -170,7 +176,7 @@ async def test_customized_checkout_modification_and_exact_cancellation(client, r
     assert await stock(setup_test_database, ingredient) == 66
     modified = await client.post(f"/api/v1/orders/{result['id']}/modify", headers=owner, json={"quantity": 3})
     assert modified.status_code == 200, modified.text
-    assert modified.json()["tax_cents"] == 82
+    assert modified.json()["tax_cents"] == 120
     assert await stock(setup_test_database, ingredient) == 49
 
     low = await client.get("/api/v1/inventory/ingredients/low-stock", headers=admin)
@@ -322,11 +328,11 @@ async def test_fifo_capacity_and_cooked_status(client, restaurant, setup_test_da
     assert cancelled.json()["ingredients_restored"] is False
     assert await stock(setup_test_database, ingredient) == 49
     report = (await client.get("/admin/reports", headers=admin)).json()
-    assert report["total_revenue_cents"] == 577
+    assert report["total_revenue_cents"] == 840
     assert report["best_selling_items"] == [{"food_id": str(food), "count": 1}]
     assert report["ingredient_consumption"] == [{"ingredient_id": str(ingredient), "quantity": 17}]
     dashboard = (await client.get("/admin/dashboard/stats", headers=admin)).json()
-    assert (dashboard["total_orders"], dashboard["total_revenue_cents"]) == (3, 577)
+    assert (dashboard["total_orders"], dashboard["total_revenue_cents"]) == (3, 840)
 
 
 async def test_websocket_owner_initial_status_and_change(client, restaurant, setup_test_database, monkeypatch):

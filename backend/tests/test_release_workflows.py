@@ -354,8 +354,8 @@ async def test_line_changes_leave_other_lines_and_tax_snapshot_intact(client, re
     })
     assert changed.status_code == 200, changed.text
     revised = changed.json()
-    assert revised["subtotal_cents"] == 1000
-    assert revised["tax_cents"] == 50
+    assert revised["subtotal_cents"] == 1500
+    assert revised["tax_cents"] == 75
     assert {line["portion_size"] for line in revised["items"]} == {"regular", "family"}
     from tests.test_audit_regressions import stock
     assert await stock(setup_test_database, ingredient) == 70

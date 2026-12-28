@@ -65,11 +65,24 @@ export function saveSession(session: { access_token: string; refresh_token: stri
   window.dispatchEvent(new Event(storageEvent));
 }
 
-export function lineTotal(item: CartItem) {
-  const extras = item.food.customizations ?? [];
-  return item.quantity * (item.food.price + extras.filter((extra) => item.customization_ids.includes(extra.id))
-    .reduce((sum, extra) => sum + extra.price_delta, 0));
+const portionPriceHalves: Record<Portion, number> = { regular: 2, large: 3, family: 4 };
+
+export function unitPrice(food: Food, portion: Portion, selectedIds: readonly string[]) {
+  const base = Math.round(food.price * portionPriceHalves[portion] / 2);
+  const extras = (food.customizations ?? [])
+    .filter((extra) => selectedIds.includes(extra.id))
+    .reduce((sum, extra) => sum + extra.price_delta, 0);
+  return base + extras;
 }
 
-const currency = new Intl.NumberFormat("en-PK", { style: "currency", currency: "PKR" });
+export function lineTotal(item: CartItem) {
+  return item.quantity * unitPrice(item.food, item.portion_size, item.customization_ids);
+}
+
+const currency = new Intl.NumberFormat("en-PK", {
+  style: "currency",
+  currency: "PKR",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
 export const money = (amount: number) => currency.format(amount / 100);

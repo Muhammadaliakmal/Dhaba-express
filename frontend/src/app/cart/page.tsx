@@ -2,14 +2,8 @@
 
 import Link from "next/link";
 import { portionLabel } from "@/lib/format";
-import { lineTotal, money, saveCart, useCart, useUser, type CartItem } from "@/lib/shop";
+import { lineTotal, money, saveCart, unitPrice, useCart, useUser } from "@/lib/shop";
 import { AppIcon, DishVisual, EmptyState, LoadingBlock, Notice, PageHeader } from "@/components/ui";
-
-function unitPrice(item: CartItem) {
-  return item.food.price + (item.food.customizations ?? [])
-    .filter((option) => item.customization_ids.includes(option.id))
-    .reduce((sum, option) => sum + option.price_delta, 0);
-}
 
 export default function CartPage() {
   const cart = useCart();
@@ -78,7 +72,7 @@ export default function CartPage() {
                           </span>
                         ))}
                       </div>
-                      <p className="muted-sm mt-1">{money(unitPrice(item))} each</p>
+                      <p className="muted-sm mt-1">{money(unitPrice(item.food, item.portion_size, item.customization_ids))} each</p>
                     </div>
                   </div>
                   <div className="qty" role="group" aria-label={`Quantity for ${item.food.name}`}>

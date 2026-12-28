@@ -22,6 +22,7 @@ from dhaba.backend.services.inbox import low_stock_event, order_event
 BEFORE_PREPARATION = {"placed", "confirmed", "waiting"}
 FINAL_STATUSES = {"delivered", "picked_up", "cancelled", "rejected"}
 PORTION_INCREMENTS = {"regular": 0, "large": 1, "family": 2}
+PORTION_PRICE_HALVES = {"regular": 2, "large": 3, "family": 4}
 
 
 class OrderService:
@@ -47,7 +48,9 @@ class OrderService:
             if not required <= selected <= options.keys() or len(selected) != len(item["customization_ids"]):
                 raise ValueError("Invalid or missing customization")
             extras = sum(options[option_id].price_delta for option_id in selected)
-            price = food.price + extras
+            portion = item["portion_size"]
+            # Round half a minor currency unit up before adding per-item extras.
+            price = (food.price * PORTION_PRICE_HALVES[portion] + 1) // 2 + extras
             if price < 0:
                 raise ValueError("Invalid item price")
 
@@ -56,7 +59,6 @@ class OrderService:
                 raise ValueError("Food item is unavailable")
             quantity = item["quantity"]
             extras_total += extras * quantity
-            portion = item["portion_size"]
             per_unit = {}
             for recipe in recipes:
                 needed = (
