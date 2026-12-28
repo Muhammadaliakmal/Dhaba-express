@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { initials, roleLabel } from "@/lib/format";
 import { AppIcon, type IconName } from "@/components/ui";
 import { signOut, useCart, useUser } from "@/lib/shop";
@@ -16,6 +16,7 @@ export function SiteHeader() {
   const user = useUser();
   const cart = useCart();
   const [open, setOpen] = useState(false);
+  const menuToggle = useRef<HTMLButtonElement>(null);
   const count = cart?.reduce((total, item) => total + item.quantity, 0) ?? 0;
 
   const items: NavItem[] = user?.role === "admin"
@@ -64,13 +65,19 @@ export function SiteHeader() {
   return (
     <>
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      <header className="site-header">
+      <header className="site-header" onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          setOpen(false);
+          menuToggle.current?.focus();
+        }
+      }}>
         <div className="site-header-inner">
           <Link className="site-brand" href="/" onClick={() => setOpen(false)} aria-label="Dhaba Express home">
             <span className="site-brand-mark" aria-hidden="true">D</span>
             <span>Dhaba <em>Express</em></span>
           </Link>
           <button
+            ref={menuToggle}
             type="button"
             className="site-menu-toggle"
             aria-label={open ? "Close navigation menu" : "Open navigation menu"}
@@ -118,6 +125,7 @@ export function SiteHeader() {
             {!user && <Link className="site-signup-link" href="/register">Create account</Link>}
             {showCart && (
               <Link className="site-cart-link" href="/cart" aria-label={`Shopping bag, ${count} ${count === 1 ? "item" : "items"}`}>
+                <AppIcon name="bag" />
                 <span>Bag</span>
                 <span className="site-cart-count">{count}</span>
               </Link>

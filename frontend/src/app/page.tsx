@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import heroPhoto from "../../public/images/dhaba-hero.png";
 import { api, messageOf, type Food, type Portion, type PublicReview } from "@/lib/api";
 import { formatDate, portionLabel } from "@/lib/format";
 import { money, saveCart, useCart, useUser, type CartItem } from "@/lib/shop";
@@ -204,13 +205,13 @@ export default function HomePage() {
   return (
     <main className="storefront">
       <div className="page-shell page-shell-wide">
-        <section className="storefront-hero mb-8" aria-labelledby="hero-title">
+        <section className="storefront-hero" aria-labelledby="hero-title">
           <div className="hero-layout">
-            <div>
-              <span className="hero-badge"><span className="dot" aria-hidden="true" />Made fresh · served warm</span>
-              <h1 id="hero-title" className="hero-title">Your favourite dhaba, just a <em>few taps</em> away.</h1>
+            <div className="hero-content">
+              <p className="hero-kicker">Pakistani kitchen · Pickup</p>
+              <h1 id="hero-title" className="hero-title">Dhaba favourites, <em>fresh off the stove.</em></h1>
               <p className="hero-copy">
-                Choose your meal, make it yours, and order for pickup. Follow every step from the stove to your hands.
+                Pick your dishes, add your favourite extras, and follow your order until it’s ready to collect.
               </p>
               <div className="hero-actions">
                 <a className="btn btn-lg btn-amber hero-menu-link" href="#menu">Explore the menu <span aria-hidden="true">↓</span></a>
@@ -218,22 +219,15 @@ export default function HomePage() {
                   ? <Link className="btn btn-lg hero-secondary" href="/orders">My orders</Link>
                   : <Link className="btn btn-lg hero-secondary" href="/login">{user ? "Staff sign in" : "Sign in to order"}</Link>}
               </div>
-              <ul className="hero-points">
-                <li><span className="dot" aria-hidden="true" />Cooked to order</li>
-                <li><span className="dot" aria-hidden="true" />Customise every dish</li>
-                <li><span className="dot" aria-hidden="true" />Live order tracking</li>
-              </ul>
             </div>
             <div className="hero-art">
               <Image
                 className="hero-photo"
-                src="/images/dhaba-hero.png"
+                src={heroPhoto}
                 alt="Pakistani chicken karahi, naan, chutney and onion served for sharing"
-                fill
-                priority
-                sizes="(max-width: 720px) 100vw, 38vw"
+                preload
+                sizes="(max-width: 719px) 100vw, (max-width: 1248px) 50vw, 630px"
               />
-              <span className="hero-tag"><strong>Fresh</strong> off the stove</span>
             </div>
           </div>
         </section>
@@ -242,9 +236,7 @@ export default function HomePage() {
           <section className="featured-section mb-10" aria-labelledby="featured-heading">
             <div className="section-intro">
               <div>
-                <p className="eyebrow">Fresh from our kitchen</p>
                 <h2 id="featured-heading" className="section-title">Featured from the menu</h2>
-                <p className="section-copy">A few dishes to get you started. See the full menu for every available choice.</p>
               </div>
               <a className="link" href="#menu">View full menu</a>
             </div>
@@ -256,12 +248,11 @@ export default function HomePage() {
           </section>
         )}
 
-        <section id="menu" aria-labelledby="menu-heading">
+        <section id="menu" className="storefront-menu" aria-labelledby="menu-heading">
           <div className="menu-toolbar">
             <div>
-              <p className="eyebrow">From our kitchen</p>
-              <h2 id="menu-heading" className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">Explore the menu</h2>
-              <p className="mt-1 text-sm text-muted">Pick a portion and any extras before adding a dish.</p>
+              <h2 id="menu-heading" className="section-title">Explore the menu</h2>
+              <p className="section-copy">Choose your portion and extras before adding a dish.</p>
             </div>
             <label className="search-box">
               <span className="sr-only">Search the menu</span>
@@ -278,7 +269,7 @@ export default function HomePage() {
             </label>
           </div>
 
-          <div className="chip-row mb-4" role="group" aria-label="Filter by category">
+          {foods && foods.length > 0 && <div className="chip-row menu-filters" role="group" aria-label="Filter by category">
             <button type="button" className="chip" aria-pressed={category === ""} onClick={() => setCategory("")}>
               All dishes <span className="chip-count">{foods?.length ?? 0}</span>
             </button>
@@ -293,7 +284,8 @@ export default function HomePage() {
                 {group.name} <span className="chip-count">{categoryCounts.get(group.id) ?? 0}</span>
               </button>
             ))}
-          </div>
+            {filtering && <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>Clear filters</button>}
+          </div>}
 
           {error && (
             <div className="mb-4 grid gap-2 justify-items-start">
@@ -324,7 +316,7 @@ export default function HomePage() {
             </>
           )}
 
-          {foods && (
+          {foods && foods.length > 0 && (
             <p className="menu-count" role="status">
               Showing {visibleFoods.length} of {foods.length} {foods.length === 1 ? "dish" : "dishes"}
               {query.trim() ? ` for “${query.trim()}”` : ""}
@@ -371,7 +363,6 @@ export default function HomePage() {
         <section className="home-reviews mb-12" aria-labelledby="reviews-heading">
           <div className="section-intro">
             <div>
-              <p className="eyebrow">From completed orders</p>
               <h2 id="reviews-heading" className="section-title">Verified customer reviews</h2>
             </div>
             <Link className="link" href="/reviews">Read all reviews</Link>

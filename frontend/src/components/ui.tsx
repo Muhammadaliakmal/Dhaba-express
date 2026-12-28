@@ -1,8 +1,9 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { dishVisual, type BadgeTone } from "@/lib/format";
 
-export type IconName = "grid" | "receipt" | "settings" | "chat" | "star" | "bell" | "flame" | "cash" | "menu" | "profile" | "search" | "lock" | "dish" | "check" | "clock" | "warning" | "arrow-left";
+export type IconName = "grid" | "receipt" | "settings" | "chat" | "star" | "bell" | "flame" | "cash" | "menu" | "profile" | "search" | "lock" | "dish" | "check" | "clock" | "warning" | "arrow-left" | "bag";
 
 const ICON_PATHS: Record<IconName, string> = {
   grid: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
@@ -22,6 +23,7 @@ const ICON_PATHS: Record<IconName, string> = {
   clock: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 6v6l4 2",
   warning: "M12 3 2.5 20h19z M12 9v5 M12 17h.01",
   "arrow-left": "M19 12H5 M12 19l-7-7 7-7",
+  bag: "M5 8h14l1 13H4L5 8z M9 10V6a3 3 0 0 1 6 0v4",
 };
 
 export function AppIcon({ name, className = "" }: { name: IconName; className?: string }) {
@@ -32,8 +34,32 @@ export function AppIcon({ name, className = "" }: { name: IconName; className?: 
   );
 }
 
-/** Abstract decorative dish tile; actual menu data remains API-driven. */
+const STARTER_DISH_PHOTOS = new Set([
+  "chicken-biryani",
+  "chicken-karahi",
+  "garlic-naan",
+  "masala-chai",
+  "seekh-kebab",
+  "sweet-lassi",
+  "vegetable-samosa",
+]);
+
 export function DishVisual({ name, size = "md", badge }: { name: string; size?: "sm" | "md"; badge?: string }) {
+  const slug = name.trim().toLowerCase().replace(/\s+/g, "-");
+  const photo = STARTER_DISH_PHOTOS.has(slug) ? `/images/menu/${slug}.webp` : undefined;
+  if (photo) {
+    return (
+      <span className={`dish-visual dish-visual-photo${size === "sm" ? " dish-visual-sm" : ""}`}>
+        <Image
+          src={photo}
+          alt=""
+          fill
+          sizes={size === "sm" ? "58px" : "(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 400px"}
+        />
+        {badge && <span className="dish-visual-badge" aria-hidden="true">{badge}</span>}
+      </span>
+    );
+  }
   const { tone } = dishVisual(name);
   if (size === "sm") {
     return <span className="dish-visual dish-visual-sm" data-tone={tone} aria-hidden="true"><span className="dish-plate-mark" /></span>;
