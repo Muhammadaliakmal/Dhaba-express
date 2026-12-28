@@ -3,8 +3,10 @@
 from uuid import UUID
 from sqlalchemy import select, and_, desc, func, or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload, raiseload
 
 from dhaba.backend.models.order import Order
+from dhaba.backend.models.order_item import OrderItem
 from dhaba.backend.models.payment import Payment
 from dhaba.backend.models.user import User
 
@@ -77,10 +79,15 @@ class OrderRepository:
 
     async def kitchen_board_orders(self) -> list[Order]:
         ready = select(Order.id).where(Order.status == "ready").order_by(Order.updated_at.desc(), Order.id).limit(25)
+        # Read the lanes, payment holds and order lines from the same database snapshot.
         result = await self.db.scalars(select(Order).where(
             or_(Order.status.in_(("waiting", "preparing", "cooked")), Order.id.in_(ready)),
+        ).options(
+            raiseload("*"),
+            joinedload(Order.payment),
+            joinedload(Order.order_items).joinedload(OrderItem.food),
         ).order_by(*_FIFO))
-        return list(result.all())
+        return list(result.unique().all())
 
     async def get_preparing_count(self) -> int:
         """Count orders currently in preparing status."""

@@ -34,6 +34,11 @@ async def test_advance_cash_gate_fifo_slots_and_verified_events(client, restaura
     waiting = (await client.get("/kitchen/queue", headers=staff)).json()
     assert [row["id"] for row in waiting] == orders
     assert waiting[0]["preparation_block_reason"] == "Advance cash verification is required"
+    board_response = await client.get("/kitchen/board", headers=staff)
+    assert board_response.headers["cache-control"] == "no-store"
+    board = board_response.json()
+    assert board["waiting"] == waiting
+    assert board["active"] == [] and board["status"]["slots_available"] == 2
     assert (await client.get(track, headers=customer)).json()["preparation_block_reason"]
     assert (await client.post(f"{kitchen}/start", headers=staff)).status_code == 409
     assert (await client.put(f"/admin/orders/{advance}/status", headers=admin,
@@ -49,10 +54,18 @@ async def test_advance_cash_gate_fifo_slots_and_verified_events(client, restaura
     tracked = (await client.get(track, headers=customer)).json()
     assert tracked["current_status"] == "waiting"
     assert tracked["preparation_block_reason"] is None
+    board = (await client.get("/kitchen/board", headers=staff)).json()
+    assert [row["id"] for row in board["waiting"]] == [advance, later_pickup]
+    assert board["waiting"][0]["preparation_block_reason"] is None
+    assert [row["id"] for row in board["active"]] == [pickup]
+    assert board["status"]["slots_available"] == 1
     assert (await client.post(f"/kitchen/orders/{later_pickup}/start", headers=staff)).status_code == 409
     assert (await client.post(f"{kitchen}/start", headers=staff)).status_code == 200
     full = await client.post(f"/kitchen/orders/{later_pickup}/start", headers=staff)
     assert full.status_code == 409 and full.json()["detail"] == "Kitchen at capacity"
+    board = (await client.get("/kitchen/board", headers=staff)).json()
+    assert [row["id"] for row in board["waiting"]] == [later_pickup]
+    assert board["status"]["slots_available"] == 0
     assert (await client.post(f"{kitchen}/update-status", headers=staff, json={"status": "ready"})).status_code == 400
     for status in ("cooked", "ready"):
         changed = await client.post(f"{kitchen}/update-status", headers=staff, json={"status": status})

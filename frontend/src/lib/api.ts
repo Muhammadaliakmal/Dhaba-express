@@ -361,7 +361,9 @@ class ApiClient {
     return this.request<Payment[]>(`/payments/pending?${params}`);
   }
 
-  async kitchenBoard(signal?: AbortSignal) { return this.request<KitchenBoard>("/kitchen/board", { signal }); }
+  async kitchenBoard(signal?: AbortSignal) {
+    return this.request<KitchenBoard>("/kitchen/board", { signal, cache: "no-store" });
+  }
 
   // Kitchen
   async getKitchenQueue() {
